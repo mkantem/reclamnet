@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Livewire\Providers;
+
+use App\Domain\Policies\ProviderPolicy;
+use App\Models\Household;
+use App\Models\Provider;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Livewire\Component;
+
+class ProviderForm extends Component
+{
+    public ?Provider $provider = null;
+
+    public string $name = '';
+
+    public string $countryCode = '';
+
+    public string $website = '';
+
+    public string $telephone = '';
+
+    public string $email = '';
+
+    public string $office = '';
+
+    public string $contactChannels = '';
+
+    public string $ticketPattern = '';
+
+    public string $responseTargetMinutes = '';
+
+    public string $restorationTargetMinutes = '';
+
+    public string $claimInstructions = '';
+
+    public string $evidenceRequirements = '';
+
+    public string $policyNotes = '';
+
+    /** @var array<string, mixed> */
+    public array $policy = [
+        'eligibility_start' => 'outage_start',
+        'require_customer_service_report' => false,
+        'minimum_outage_minutes' => 0,
+        'deductible_minutes_per_incident' => 0,
+        'credit_unit' => 'hour',
+        'rounding' => 'floor',
+        'credit_method' => 'proportional_monthly',
+        'fixed_credit_minor' => null,
+        'maximum_credit_per_period_minor' => null,
+        'accumulation' => 'billing_period',
+        'compensation_threshold_minutes' => 0,
+        'excluded_classifications' => [],
+    ];
+
+    public string $excludedClassifications = '';
+
+    public function mount(?Provider $provider = null): void
+    {
+        if (! $provider?->exists) {
+            return;
+        }
+
+        $this->provider = $provider;
+        $this->name = $provider->name;
+        $this->countryCode = $provider->country_code;
+        $this->website = $provider->website ?? '';
+        $this->telephone = $provider->contacts['telephone'] ?? '';
+        $this->email = $provider->contacts['email'] ?? '';
+        $this->office = $provider->office['address'] ?? '';
+        $this->contactChannels = implode("\n", $provider->complaint_channels ?? []);
+        $this->ticketPattern = $provider->ticket_pattern ?? '';
+        $this->responseTargetMinutes = (string) ($provider->response_target_minutes ?? '');
+        $this->restorationTargetMinutes = (string) ($provider->restoration_target_minutes ?? '');
+        $this->claimInstructions = $provider->claim_instructions ?? '';
+        $this->evidenceRequirements = implode("\n", $provider->required_evidence ?? []);
+        $this->policy = array_intersect_key($provider->policy, $this->policy);
+        $this->policyNotes = $provider->policy['notes'] ?? '';
+        $this->excludedClassifications = implode("\n", $this->policy['excluded_classifications'] ?? []);
+    }
+
+    public function save(): void
+    {
+        $this->resetErrorBag();
+        $data = $this->validate();
+        $data['policy']['excluded_classifications'] = $this->lines($this->excludedClassifications);
+
+        try {
+            $policy = ProviderPolicy::fromArray($this->normalisedPolicy($data['policy']))->toArray();
+        } catch (\InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['policy' => $exception->getMessage()]);
+        }
+
+        if ($this->policyNotes !== '') {
+            $policy['notes'] = $this->policyNotes;
+        }
+
+        $provider = $this->provider ?? new Provider([
+            'household_id' => Household::firstOrCreate(['name' => 'Household'], ['time_zone' => 'UTC'])->id,
+        ]);
+
+        $provider->fill([
+            'name' => $data['name'],
+            'country_code' => Str::upper($data['countryCode']),
+            'website' => $data['website'] ?: null,
+            'contacts' => array_filter(['telephone' => $data['telephone'], 'email' => $data['email']]),
+            'office' => $data['office'] === '' ? null : ['address' => $data['office']],
+            'complaint_channels' => $this->lines($data['contactChannels']),
+            'ticket_pattern' => $data['ticketPattern'] ?: null,
+            'response_target_minutes' => $data['responseTargetMinutes'] === '' ? null : (int) $data['responseTargetMinutes'],
+            'restoration_target_minutes' => $data['restorationTargetMinutes'] === '' ? null : (int) $data['restorationTargetMinutes'],
+            'claim_instructions' => $data['claimInstructions'] ?: null,
+            'required_evidence' => $this->lines($data['evidenceRequirements']),
+            'policy' => $policy,
+        ])->save();
+
+        $this->redirectRoute('providers.index', navigate: true);
+    }
+
+    public function render(): View
+    {
+        return view('livewire.providers.provider-form')->layout('components.layouts.app');
+    }
+
+    /** @return array<string, mixed> */
+    protected function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'countryCode' => ['required', 'string', 'size:2'],
+            'website' => ['nullable', 'url', 'max:255'],
+            'telephone' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'office' => ['nullable', 'string'],
+            'contactChannels' => ['nullable', 'string'],
+            'ticketPattern' => ['nullable', 'string', 'max:255'],
+            'responseTargetMinutes' => ['nullable', 'integer', 'min:0'],
+            'restorationTargetMinutes' => ['nullable', 'integer', 'min:0'],
+            'claimInstructions' => ['nullable', 'string'],
+            'evidenceRequirements' => ['nullable', 'string'],
+            'policyNotes' => ['nullable', 'string'],
+            'policy' => ['required', 'array'],
+            'policy.eligibility_start' => ['required', 'in:outage_start,first_report'],
+            'policy.require_customer_service_report' => ['required', 'boolean'],
+            'policy.minimum_outage_minutes' => ['required', 'integer', 'min:0'],
+            'policy.deductible_minutes_per_incident' => ['required', 'integer', 'min:0'],
+            'policy.credit_unit' => ['required', 'in:hour,day'],
+            'policy.rounding' => ['required', 'in:floor,ceil,exact'],
+            'policy.credit_method' => ['required', 'in:proportional_monthly,fixed_per_unit'],
+            'policy.fixed_credit_minor' => ['nullable', 'integer', 'min:0'],
+            'policy.maximum_credit_per_period_minor' => ['nullable', 'integer', 'min:0'],
+            'policy.accumulation' => ['required', 'in:billing_period,carry_forward'],
+            'policy.compensation_threshold_minutes' => ['required', 'integer', 'min:0'],
+            'policy.excluded_classifications' => ['present', 'array'],
+            'policy.excluded_classifications.*' => ['string'],
+        ];
+    }
+
+    /** @param array<string, mixed> $policy
+     * @return array<string, mixed>
+     */
+    private function normalisedPolicy(array $policy): array
+    {
+        foreach ([
+            'minimum_outage_minutes',
+            'deductible_minutes_per_incident',
+            'compensation_threshold_minutes',
+        ] as $field) {
+            $policy[$field] = (int) $policy[$field];
+        }
+
+        foreach (['fixed_credit_minor', 'maximum_credit_per_period_minor'] as $field) {
+            $policy[$field] = $policy[$field] === null || $policy[$field] === '' ? null : (int) $policy[$field];
+        }
+
+        $policy['require_customer_service_report'] = filter_var($policy['require_customer_service_report'], FILTER_VALIDATE_BOOLEAN);
+
+        return $policy;
+    }
+
+    /** @return list<string> */
+    private function lines(string $value): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R/', $value) ?: [])));
+    }
+}
