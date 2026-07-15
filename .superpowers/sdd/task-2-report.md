@@ -34,3 +34,10 @@ Create the policy test first and verify that it fails because `ProviderPolicy` d
 
 - A full-repository `vendor/bin/pint --test` reports pre-existing formatting in `tests/Pest.php`, which this task did not modify. The formatter check for every Task 2 PHP file passes.
 - `php artisan migrate:fresh` updates the tracked local `database/database.sqlite` working file. It is intentionally excluded from this task's commit, as required by the task commit scope.
+
+## Index remediation
+
+- Added a new migration because the original domain-schema migration was already committed.
+- Added explicit indexes for `providers.household_id`, `subscriptions.household_id`, `subscriptions.provider_id`, `evidence.outage_id`, `claim_items.claim_id`, and `claim_items.outage_id`.
+- Added a schema assertion covering every ownership foreign key; it failed before the index migration (6 failures) and passes after it (10 passed, 10 assertions).
+- Verified with `php artisan migrate:fresh`, `php artisan test tests/Feature/DomainSchemaIndexTest.php`, `php artisan test --filter=ProviderPolicyTest`, and `git diff --check`.
