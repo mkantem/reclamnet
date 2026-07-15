@@ -35,3 +35,10 @@ Scaffold Laravel in a temporary directory, copy its application files into the e
 
 - The local PHP 8.2 runtime cannot install the newest Pest 4 release, so Composer resolved compatible Pest 3 packages. `php artisan pest:install` is unavailable in Pest 3; its equivalent `vendor/bin/pest --init` was used.
 - PHP's Zip extension is disabled in the local CLI configuration. Composer and the Dusk ChromeDriver installer were run with `-d extension=zip` to complete setup.
+
+## Reviewer remediation
+
+- Updated `database/.gitignore` with an exception so the repository SQLite database is tracked.
+- Added the empty `database/database.sqlite` database file to version control.
+- Removed all generated GitHub Actions workflow files under `.github/workflows`.
+- Re-ran `php artisan test --filter=HealthPageTest`, `npm run build`, and `git diff --check`; all completed successfully.
