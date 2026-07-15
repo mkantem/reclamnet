@@ -11,6 +11,7 @@
             <a href="{{ route('home') }}">Home</a>
             <a href="{{ route('providers.index') }}">Providers</a>
             <a href="{{ route('subscriptions.index') }}">Subscriptions</a>
+            <a href="{{ route('outages.index') }}">Outages</a>
         </nav>
 
         <main>
