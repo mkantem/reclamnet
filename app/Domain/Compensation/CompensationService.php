@@ -45,27 +45,28 @@ final class CompensationService
             return $this->ineligible('customer_service_report_required', $outageMinutes);
         }
 
-        $eligibleStart = $outageStart;
+        $effectiveStart = $outageStart;
         if ($policy->eligibilityStart === 'first_report') {
-            $eligibleStart = $this->laterOf($eligibleStart, $this->immutable($firstContact->occurred_at));
+            $effectiveStart = $this->laterOf($effectiveStart, $this->immutable($firstContact->occurred_at));
         }
 
-        $eligibleStart = $this->laterOf($eligibleStart, $periodStart);
+        $effectiveStart = $effectiveStart->addMinutes($policy->deductibleMinutesPerIncident);
+        $effectiveEligibleMinutes = $this->minutesBetween($effectiveStart, $outageEnd);
+
+        if ($effectiveEligibleMinutes <= 0) {
+            return $this->ineligible('no_eligible_outage_minutes', $outageMinutes);
+        }
+
+        if ($effectiveEligibleMinutes < $policy->minimumOutageMinutes) {
+            return $this->ineligible('below_minimum_outage_duration', $outageMinutes, $effectiveEligibleMinutes);
+        }
+
+        $eligibleStart = $this->laterOf($effectiveStart, $periodStart);
         $eligibleEnd = $this->earlierOf($outageEnd, $periodEnd);
         $eligibleMinutes = $this->minutesBetween($eligibleStart, $eligibleEnd);
 
         if ($eligibleMinutes <= 0) {
             return $this->ineligible('no_eligible_outage_minutes', $outageMinutes);
-        }
-
-        $eligibleMinutes = max(0, $eligibleMinutes - $policy->deductibleMinutesPerIncident);
-
-        if ($eligibleMinutes === 0) {
-            return $this->ineligible('no_eligible_outage_minutes', $outageMinutes);
-        }
-
-        if ($eligibleMinutes < $policy->minimumOutageMinutes) {
-            return $this->ineligible('below_minimum_outage_duration', $outageMinutes, $eligibleMinutes);
         }
 
         $unitMinutes = $policy->creditUnit === 'hour' ? 60 : 1440;
@@ -74,13 +75,32 @@ final class CompensationService
             ? intdiv($subscription->monthly_price_minor * $eligibleMinutes, $this->minutesBetween($periodStart, $periodEnd))
             : $this->fixedUnitCredit($eligibleMinutes, $unitMinutes, $policy);
 
-        if ($policy->maximumCreditPerPeriodMinor !== null) {
-            $credit = min($credit, $policy->maximumCreditPerPeriodMinor);
-        }
-
         return new CompensationResult(true, null, $outageMinutes, $eligibleMinutes, $billableUnits, $credit);
     }
 
+    /**
+     * Totals incident results already scoped to one billing period, then applies that period's credit cap.
+     * Task 6 owns selecting the results for the relevant billing period.
+     *
+     * @param  Collection<int, CompensationResult>  $results
+     */
+    public function totalPotentialCreditForPeriod(Collection $results, ProviderPolicy $policy): int
+    {
+        $credit = (int) $results
+            ->filter(fn (mixed $result): bool => $result instanceof CompensationResult && $result->eligible)
+            ->sum(fn (CompensationResult $result): int => $result->potentialCreditMinor);
+
+        return $policy->maximumCreditPerPeriodMinor === null
+            ? $credit
+            : min($credit, $policy->maximumCreditPerPeriodMinor);
+    }
+
+    /**
+     * Returns eligible minutes from results already scoped to the appropriate billing or carry-forward window.
+     * Task 6 owns selecting those results from storage.
+     *
+     * @param  Collection<int, CompensationResult>  $results
+     */
     public function unclaimedEligibleMinutes(Collection $results, ProviderPolicy $policy): int
     {
         $minutes = $results

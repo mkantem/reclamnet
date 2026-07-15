@@ -111,6 +111,21 @@ it('subtracts the deductible before enforcing the minimum outage duration', func
         ->and($result->reason)->toBe('below_minimum_outage_duration');
 });
 
+it('applies the per-incident deductible before clipping an outage to the billing period', function () {
+    [$start, $end] = julyPeriod();
+    $result = app(CompensationService::class)->calculate(
+        outage('2026-06-30 23:00:00 UTC', '2026-07-01 02:00:00 UTC'),
+        null,
+        subscriptionWithPolicy(compensationPolicy([
+            'deductible_minutes_per_incident' => 60,
+        ])),
+        $start,
+        $end,
+    );
+
+    expect($result->eligibleMinutes)->toBe(120);
+});
+
 it('rejects an excluded outage classification', function () {
     [$start, $end] = julyPeriod();
     $result = app(CompensationService::class)->calculate(
@@ -185,17 +200,22 @@ it('uses daily units for fixed credits', function () {
         ->and($result->potentialCreditMinor)->toBe(200);
 });
 
-it('caps a potential credit at the policy maximum', function () {
+it('caps the total potential credit for all outages in the billing period', function () {
     [$start, $end] = julyPeriod();
-    $result = app(CompensationService::class)->calculate(
-        outage('2026-07-05 00:00:00 UTC', '2026-07-07 00:00:00 UTC'),
-        null,
-        subscriptionWithPolicy(compensationPolicy(['maximum_credit_per_period_minor' => 500])),
-        $start,
-        $end,
-    );
+    $policy = compensationPolicy([
+        'credit_method' => 'fixed_per_unit',
+        'fixed_credit_minor' => 400,
+        'maximum_credit_per_period_minor' => 500,
+    ]);
+    $subscription = subscriptionWithPolicy($policy);
+    $service = app(CompensationService::class);
 
-    expect($result->potentialCreditMinor)->toBe(500);
+    $results = new Collection([
+        $service->calculate(outage('2026-07-05 00:00:00 UTC', '2026-07-05 01:00:00 UTC'), null, $subscription, $start, $end),
+        $service->calculate(outage('2026-07-06 00:00:00 UTC', '2026-07-06 01:00:00 UTC'), null, $subscription, $start, $end),
+    ]);
+
+    expect($service->totalPotentialCreditForPeriod($results, ProviderPolicy::fromArray($policy)))->toBe(500);
 });
 
 it('returns zero accumulated minutes until the threshold is reached', function () {
