@@ -42,3 +42,11 @@ Scaffold Laravel in a temporary directory, copy its application files into the e
 - Added the empty `database/database.sqlite` database file to version control.
 - Removed all generated GitHub Actions workflow files under `.github/workflows`.
 - Re-ran `php artisan test --filter=HealthPageTest`, `npm run build`, and `git diff --check`; all completed successfully.
+
+## Dusk smoke-test remediation
+
+- Updated `tests/Browser/ExampleTest.php` to assert the required home-page text: `Connection record`.
+- `php artisan dusk --filter=basic` was attempted but could not reach the application: Chrome returned `net::ERR_CONNECTION_REFUSED` (the Dusk browser environment has no running web server at the configured application URL).
+- Fallback verification: `php artisan test --filter=HealthPageTest` passed (1 test, 2 assertions).
+- `npm run build` completed successfully.
+- `git diff --check` completed without whitespace errors.
