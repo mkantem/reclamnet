@@ -31,7 +31,7 @@ class EvidenceStorage
         }
 
         $storedName = 'outage-evidence/'.Str::uuid().'.'.self::EXTENSIONS[$mimeType];
-        Storage::disk('local')->putFileAs('outage-evidence', $file, basename($storedName));
+        Storage::disk('evidence')->putFileAs('outage-evidence', $file, basename($storedName));
 
         return [
             'original_name' => $file->getClientOriginalName(),

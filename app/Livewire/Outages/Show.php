@@ -5,6 +5,7 @@ namespace App\Livewire\Outages;
 use App\Models\Contact;
 use App\Models\Evidence;
 use App\Models\Outage;
+use App\Services\CurrentHousehold;
 use App\Services\EvidenceStorage;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -38,8 +39,8 @@ class Show extends Component
 
     public function mount(Outage $outage): void
     {
-        $this->outage = $outage;
-        $this->restoredAt = $outage->restored_at?->format('Y-m-d H:i') ?? '';
+        $this->outage = app(CurrentHousehold::class)->outage($outage->id);
+        $this->restoredAt = $this->outage->restored_at?->format('Y-m-d H:i') ?? '';
     }
 
     public function restore(): void
@@ -48,13 +49,15 @@ class Show extends Component
             'restoredAt' => ['required', 'date_format:Y-m-d H:i'],
         ]);
 
-        if (Carbon::parse($data['restoredAt'])->lt($this->outage->started_at)) {
+        $outage = $this->currentOutage();
+
+        if (Carbon::parse($data['restoredAt'])->lt($outage->started_at)) {
             throw ValidationException::withMessages([
                 'restoredAt' => 'Restoration must be after the outage start.',
             ]);
         }
 
-        $this->outage->update([
+        $outage->update([
             'restored_at' => $data['restoredAt'],
             'status' => 'restored',
         ]);
@@ -71,7 +74,7 @@ class Show extends Component
         ]);
 
         Contact::create([
-            'outage_id' => $this->outage->id,
+            'outage_id' => $this->currentOutage()->id,
             'occurred_at' => $data['contactOccurredAt'],
             'channel' => $data['contactChannel'],
             'contacted' => $data['contacted'],
@@ -92,7 +95,7 @@ class Show extends Component
         ]);
 
         Evidence::create(array_merge($storage->store($data['evidenceFile']), [
-            'outage_id' => $this->outage->id,
+            'outage_id' => $this->currentOutage()->id,
             'captured_at' => $data['evidenceCapturedAt'] ?: now(),
             'note' => $data['evidenceNote'] ?: null,
         ]));
@@ -102,7 +105,9 @@ class Show extends Component
 
     public function render(): View
     {
-        $outage = Outage::query()->with(['subscription.provider', 'contacts', 'evidence'])->findOrFail($this->outage->id);
+        $outage = app(CurrentHousehold::class)->outages()
+            ->with(['subscription.provider', 'contacts', 'evidence'])
+            ->findOrFail($this->outage->id);
 
         return view('livewire.outages.show', [
             'outage' => $outage,
@@ -146,5 +151,10 @@ class Show extends Component
         usort($events, fn (array $left, array $right): int => $left['occurred_at'] <=> $right['occurred_at']);
 
         return $events;
+    }
+
+    private function currentOutage(): Outage
+    {
+        return app(CurrentHousehold::class)->outage($this->outage->id);
     }
 }

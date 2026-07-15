@@ -8,8 +8,10 @@ use App\Models\Household;
 use App\Models\Outage;
 use App\Models\Provider;
 use App\Models\Subscription;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -30,6 +32,29 @@ function outageSubscription(): Subscription
         'provider_id' => $provider->id,
         'name' => 'Home fibre',
         'account_reference' => 'ACC-123',
+        'monthly_price_minor' => 15000,
+        'currency' => 'XOF',
+        'billing_cycle' => 'monthly',
+        'billing_anchor_day' => 1,
+        'time_zone' => 'UTC',
+    ]);
+}
+
+function otherHouseholdSubscription(): Subscription
+{
+    $household = Household::create(['name' => 'Other home', 'time_zone' => 'UTC']);
+    $provider = Provider::create([
+        'household_id' => $household->id,
+        'name' => 'OtherNet',
+        'country_code' => 'ML',
+        'policy' => [],
+    ]);
+
+    return Subscription::create([
+        'household_id' => $household->id,
+        'provider_id' => $provider->id,
+        'name' => 'Other fibre',
+        'account_reference' => 'OTHER-123',
         'monthly_price_minor' => 15000,
         'currency' => 'XOF',
         'billing_cycle' => 'monthly',
@@ -108,7 +133,7 @@ it('adds customer-service contacts and ticket numbers to an outage timeline', fu
 });
 
 it('stores uploaded evidence metadata and renders the audit events chronologically', function () {
-    Storage::fake('local');
+    Storage::fake('evidence');
     $outage = Outage::create([
         'subscription_id' => outageSubscription()->id,
         'started_at' => '2026-01-10 08:00',
@@ -137,5 +162,57 @@ it('stores uploaded evidence metadata and renders the audit events chronological
         ->original_name->toBe('router.png')
         ->mime_type->toBe('image/png')
         ->note->toBe('Status light was red.');
-    Storage::disk('local')->assertExists($evidence->stored_name);
+    Storage::disk('evidence')->assertExists($evidence->stored_name);
+});
+
+it('does not expose another household outage in its index or show route', function () {
+    outageSubscription();
+    $outage = Outage::create([
+        'subscription_id' => otherHouseholdSubscription()->id,
+        'started_at' => '2026-01-10 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+    ]);
+
+    $this->get(route('outages.index'))
+        ->assertOk()
+        ->assertDontSee('Other fibre');
+
+    $this->get(route('outages.show', $outage))->assertNotFound();
+});
+
+it('does not allow a second household outage to be edited or mutated', function () {
+    outageSubscription();
+    $outage = Outage::create([
+        'subscription_id' => otherHouseholdSubscription()->id,
+        'started_at' => '2026-01-10 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+    ]);
+
+    $this->get(route('outages.edit', $outage))->assertNotFound();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $outage->subscription_id)
+        ->set('startedAt', '2026-01-11 08:00')
+        ->call('save')
+        ->assertHasErrors(['subscriptionId']);
+
+    expect(fn () => Livewire::test(Show::class, ['outage' => $outage]))
+        ->toThrow(ModelNotFoundException::class);
+
+    expect($outage->fresh())
+        ->subscription_id->toBe($outage->subscription_id)
+        ->status->toBe('open')
+        ->restored_at->toBeNull();
+});
+
+it('stores evidence outside public storage routes', function () {
+    expect(config('filesystems.disks.evidence'))
+        ->toMatchArray([
+            'driver' => 'local',
+            'root' => storage_path('app/evidence'),
+            'serve' => false,
+        ])
+        ->and(Route::has('storage.local'))->toBeFalse();
 });
