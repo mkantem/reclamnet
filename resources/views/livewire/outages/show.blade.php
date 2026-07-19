@@ -77,7 +77,7 @@
         <h2>Private evidence</h2>
         <form wire:submit="addEvidence" enctype="multipart/form-data">
             <div class="form-grid">
-                <div class="field">
+                <div class="field field-full">
                     <label>File <input wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
                     @error('evidenceFile') <p class="field-error">{{ $message }}</p> @enderror
                 </div>

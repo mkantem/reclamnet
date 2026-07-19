@@ -7,8 +7,8 @@
     </header>
 
     <form wire:submit="save">
-        <section class="form-section">
-            <h2>Provider details</h2>
+        <fieldset class="form-section">
+            <legend>Provider details</legend>
 
             <div class="form-grid">
                 <div class="field">
@@ -64,10 +64,10 @@
                     @error('policyNotes') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
             </div>
-        </section>
+        </fieldset>
 
-        <section class="form-section">
-            <h2>Compensation policy</h2>
+        <fieldset class="form-section">
+            <legend>Compensation policy</legend>
 
             <div class="form-grid">
                 <div class="field">
@@ -124,7 +124,7 @@
                     <div class="field field-full"><p class="field-error">{{ $message }}</p></div>
                 @enderror
             </div>
-        </section>
+        </fieldset>
 
         <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="save">
             <span wire:loading.remove wire:target="save">Save provider</span>

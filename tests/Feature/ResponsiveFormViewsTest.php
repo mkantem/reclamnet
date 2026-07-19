@@ -9,10 +9,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 it('groups the provider form into responsive sections', function () {
-    $this->get(route('providers.create'))
+    $response = $this->get(route('providers.create'));
+
+    $response
         ->assertOk()
-        ->assertSee('class="form-section"', false)
+        ->assertSee('<legend>Provider details</legend>', false)
+        ->assertSee('<legend>Compensation policy</legend>', false)
         ->assertSee('class="form-grid"', false);
+
+    expect(substr_count($response->getContent(), '<fieldset class="form-section">'))->toBe(2);
 });
 
 it('presents the outage timeline as a workspace card', function () {
@@ -33,8 +38,14 @@ it('presents the outage timeline as a workspace card', function () {
         'status' => 'open', 'source' => 'manual',
     ]);
 
-    $this->get(route('outages.show', $outage))
+    $response = $this->get(route('outages.show', $outage));
+
+    $response
         ->assertOk()
         ->assertSee('Audit timeline')
         ->assertSee('class="timeline"', false);
+
+    expect($response->getContent())->toMatch(
+        '/<div class="field field-full">\s*<label>File <input wire:model="evidenceFile"/'
+    );
 });
