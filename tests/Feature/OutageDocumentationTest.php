@@ -93,6 +93,87 @@ it('rejects report time before start and restoration before report', function ()
         ->assertHasErrors(['reportedAt', 'restoredAt']);
 });
 
+it('mounts browser datetime values and maps a legacy blank classification to unknown', function () {
+    $outage = Outage::create([
+        'subscription_id' => outageSubscription()->id,
+        'started_at' => '2026-07-03 07:24',
+        'reported_at' => '2026-07-03 08:00',
+        'restored_at' => '2026-07-10 07:24',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => '',
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->assertSet('startedAt', '2026-07-03T07:24')
+        ->assertSet('reportedAt', '2026-07-03T08:00')
+        ->assertSet('restoredAt', '2026-07-10T07:24')
+        ->assertSet('classification', 'unknown');
+});
+
+it('defaults a new outage classification to unknown', function () {
+    outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->assertSet('classification', 'unknown');
+});
+
+it('rejects unsupported classifications', function () {
+    $subscription = outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', '2026-07-03T08:00')
+        ->set('classification', 'network')
+        ->call('save')
+        ->assertHasErrors(['classification']);
+});
+
+it('accepts report and restoration timestamps equal to their boundaries', function () {
+    $subscription = outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', '2026-07-03T08:00')
+        ->set('reportedAt', '2026-07-03T08:00')
+        ->set('restoredAt', '2026-07-03T08:00')
+        ->call('save')
+        ->assertHasNoErrors();
+});
+
+it('associates outage inputs with hints and validation errors', function () {
+    $subscription = outageSubscription();
+
+    $component = Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', 'invalid')
+        ->set('reportedAt', 'invalid')
+        ->set('restoredAt', 'invalid')
+        ->set('classification', 'invalid')
+        ->call('save')
+        ->assertHasErrors(['startedAt', 'reportedAt', 'restoredAt', 'classification']);
+
+    $document = new DOMDocument;
+    $document->loadHTML($component->html(), LIBXML_NOERROR);
+
+    foreach ([
+        'started-at' => 'started-at-hint started-at-error',
+        'reported-at' => 'reported-at-hint reported-at-error',
+        'restored-at' => 'restored-at-error',
+        'classification' => 'classification-error',
+    ] as $inputId => $descriptionIds) {
+        $input = $document->getElementById($inputId);
+
+        expect($input)->not->toBeNull()
+            ->and($input->getAttribute('aria-describedby'))->toBe($descriptionIds)
+            ->and($input->getAttribute('aria-invalid'))->toBe('true');
+
+        foreach (explode(' ', $descriptionIds) as $descriptionId) {
+            expect($document->getElementById($descriptionId))->not->toBeNull();
+        }
+    }
+});
+
 it('records a manual outage and its restoration', function () {
     $subscription = outageSubscription();
 

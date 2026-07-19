@@ -23,28 +23,28 @@
                     @error('subscriptionId') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Actual outage start <input wire:model="startedAt" type="datetime-local"></label>
-                    <p class="field-hint">When the connection stopped working.</p>
-                    @error('startedAt') <p class="field-error">{{ $message }}</p> @enderror
+                    <label>Actual outage start <input id="started-at" wire:model="startedAt" type="datetime-local" aria-describedby="started-at-hint started-at-error" @error('startedAt') aria-invalid="true" @enderror></label>
+                    <p id="started-at-hint" class="field-hint">When the connection stopped working.</p>
+                    @error('startedAt') <p id="started-at-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>First reported to provider — optional <input wire:model="reportedAt" type="datetime-local"></label>
-                    <p class="field-hint">Some providers count eligible downtime from this time.</p>
-                    @error('reportedAt') <p class="field-error">{{ $message }}</p> @enderror
+                    <label>First reported to provider — optional <input id="reported-at" wire:model="reportedAt" type="datetime-local" aria-describedby="reported-at-hint reported-at-error" @error('reportedAt') aria-invalid="true" @enderror></label>
+                    <p id="reported-at-hint" class="field-hint">Some providers count eligible downtime from this time.</p>
+                    @error('reportedAt') <p id="reported-at-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Service restored — optional <input wire:model="restoredAt" type="datetime-local"></label>
-                    @error('restoredAt') <p class="field-error">{{ $message }}</p> @enderror
+                    <label>Service restored — optional <input id="restored-at" wire:model="restoredAt" type="datetime-local" aria-describedby="restored-at-error" @error('restoredAt') aria-invalid="true" @enderror></label>
+                    @error('restoredAt') <p id="restored-at-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
                     <label>Likely cause
-                        <select wire:model="classification">
+                        <select id="classification" wire:model="classification" aria-describedby="classification-error" @error('classification') aria-invalid="true" @enderror>
                             @foreach ($classificationOptions as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
                     </label>
-                    @error('classification') <p class="field-error">{{ $message }}</p> @enderror
+                    @error('classification') <p id="classification-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
                     <label>Notes <textarea wire:model="notes"></textarea></label>
