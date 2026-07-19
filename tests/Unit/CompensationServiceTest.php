@@ -159,6 +159,44 @@ it('starts eligibility at the first report when policy requires it', function ()
         ->and($result->potentialCreditMinor)->toBe(200);
 });
 
+it('prefers explicit report time over a later supplied contact', function () {
+    [$periodStart, $periodEnd] = julyPeriod();
+    $incident = outage('2026-07-05 00:00:00 UTC', '2026-07-06 08:00:00 UTC');
+    $incident->reported_at = CarbonImmutable::parse('2026-07-05 09:00:00 UTC');
+    $subscription = subscriptionWithPolicy(compensationPolicy([
+        'eligibility_start' => 'first_report',
+    ]));
+
+    $result = app(CompensationService::class)->calculate(
+        $incident,
+        contact('2026-07-05 12:00:00 UTC'),
+        $subscription,
+        $periodStart,
+        $periodEnd,
+    );
+
+    expect($result->eligibleMinutes)->toBe(1380);
+});
+
+it('continues to use a contact when explicit report time is absent', function () {
+    [$periodStart, $periodEnd] = julyPeriod();
+    $incident = outage('2026-07-05 00:00:00 UTC', '2026-07-05 03:00:00 UTC');
+    $subscription = subscriptionWithPolicy(compensationPolicy([
+        'eligibility_start' => 'first_report',
+    ]));
+
+    $result = app(CompensationService::class)->calculate(
+        $incident,
+        contact('2026-07-05 01:00:00 UTC'),
+        $subscription,
+        $periodStart,
+        $periodEnd,
+    );
+
+    expect($result->eligible)->toBeTrue()
+        ->and($result->eligibleMinutes)->toBe(120);
+});
+
 it('uses the configured rounding mode for fixed hourly credits', function (string $rounding, int|float $units, int $credit) {
     [$start, $end] = julyPeriod();
     $result = app(CompensationService::class)->calculate(

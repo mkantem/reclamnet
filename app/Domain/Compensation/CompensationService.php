@@ -32,6 +32,9 @@ final class CompensationService
         $outageStart = $this->immutable($outage->started_at);
         $outageEnd = $this->immutable($outage->restored_at);
         $outageMinutes = $this->minutesBetween($outageStart, $outageEnd);
+        $firstReportAt = $outage->reported_at !== null
+            ? $this->immutable($outage->reported_at)
+            : ($firstContact === null ? null : $this->immutable($firstContact->occurred_at));
 
         if ($outageEnd->lessThanOrEqualTo($outageStart)) {
             return $this->ineligible('invalid_outage_duration', $outageMinutes);
@@ -41,13 +44,13 @@ final class CompensationService
             return $this->ineligible('excluded_classification', $outageMinutes);
         }
 
-        if (($policy->requireCustomerServiceReport || $policy->eligibilityStart === 'first_report') && $firstContact === null) {
+        if (($policy->requireCustomerServiceReport || $policy->eligibilityStart === 'first_report') && $firstReportAt === null) {
             return $this->ineligible('customer_service_report_required', $outageMinutes);
         }
 
         $effectiveStart = $outageStart;
         if ($policy->eligibilityStart === 'first_report') {
-            $effectiveStart = $this->laterOf($effectiveStart, $this->immutable($firstContact->occurred_at));
+            $effectiveStart = $this->laterOf($effectiveStart, $firstReportAt);
         }
 
         $effectiveStart = $effectiveStart->addMinutes($policy->deductibleMinutesPerIncident);

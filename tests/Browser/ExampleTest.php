@@ -52,6 +52,8 @@ test('compact interface remains usable across the responsive route matrix', func
         'classification' => 'Dusk viewport fixture',
         'notes' => 'Deterministic responsive smoke fixture.',
     ]);
+    $createdOutageId = null;
+    $submittedOutageNotes = 'Dusk datetime-local form submission.';
 
     $setViewport = static function (Browser $browser, int $width): void {
         (new ChromeDevToolsDriver($browser->driver))->execute('Emulation.setDeviceMetricsOverride', [
@@ -74,7 +76,7 @@ test('compact interface remains usable across the responsive route matrix', func
     ];
 
     try {
-        $this->browse(function (Browser $browser) use ($routes, $setViewport, $longNameProvider) {
+        $this->browse(function (Browser $browser) use ($routes, $setViewport, $longNameProvider, $subscription, $submittedOutageNotes, &$createdOutageId) {
             foreach ([375, 1280] as $width) {
                 $setViewport($browser, $width);
 
@@ -149,6 +151,27 @@ test('compact interface remains usable across the responsive route matrix', func
                             ->and($metrics['minimumControlFontSize'], "$routeName control font size at {$width}px")
                             ->toBeGreaterThanOrEqual(16);
                     }
+
+                    if ($routeName === 'Outages create') {
+                        $browser->assertVisible('#started-at')
+                            ->assertVisible('#reported-at')
+                            ->assertVisible('#restored-at');
+
+                        $datetimeMetrics = $browser->script(<<<'JS'
+                            const controls = [...document.querySelectorAll('input[type="datetime-local"]')];
+
+                            return {
+                                count: controls.length,
+                                minimumFontSize: Math.min(
+                                    ...controls.map((control) => parseFloat(getComputedStyle(control).fontSize)),
+                                ),
+                            };
+                        JS)[0];
+
+                        expect($datetimeMetrics['count'], "Outages create datetime controls at {$width}px")->toBe(3)
+                            ->and($datetimeMetrics['minimumFontSize'], "Outages create datetime font size at {$width}px")
+                            ->toBeGreaterThanOrEqual(16);
+                    }
                 }
             }
 
@@ -180,8 +203,53 @@ test('compact interface remains usable across the responsive route matrix', func
                 ->and($longTokenMetrics['bodyWidth'])->toBeLessThanOrEqual(320)
                 ->and($longTokenMetrics['cardRight'])->toBeLessThanOrEqual(320.5)
                 ->and($longTokenMetrics['headingRight'])->toBeLessThanOrEqual(320.5);
+
+            $setViewport($browser, 375);
+            $browser->visit('/outages/create')
+                ->waitUntil('document.readyState === "complete"')
+                ->waitUntil('window.Livewire !== undefined')
+                ->select('select[wire\\:model="subscriptionId"]', (string) $subscription->id)
+                ->select('#classification', 'provider_network')
+                ->type('textarea[wire\\:model="notes"]', $submittedOutageNotes);
+
+            $browser->script(<<<'JS'
+                for (const [selector, value] of Object.entries({
+                    '#started-at': '2026-07-19T09:15',
+                    '#reported-at': '2026-07-19T09:30',
+                    '#restored-at': '2026-07-19T11:45',
+                })) {
+                    const control = document.querySelector(selector);
+                    control.value = value;
+                    control.dispatchEvent(new Event('input', { bubbles: true }));
+                    control.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            JS);
+
+            $browser->assertInputValue('#started-at', '2026-07-19T09:15')
+                ->assertInputValue('#reported-at', '2026-07-19T09:30')
+                ->assertInputValue('#restored-at', '2026-07-19T11:45')
+                ->press('Save outage')
+                ->waitUntil('window.location.pathname !== "/outages/create"')
+                ->waitFor('main.main-content')
+                ->assertSeeIn('main.main-content', 'Outage: Dusk viewport fibre')
+                ->assertSeeIn('main.main-content', '2026-07-19 09:15')
+                ->assertDontSee('does not match the format');
+
+            $savedPath = $browser->script('return window.location.pathname;')[0];
+            expect($savedPath)->toMatch('#^/outages/\\d+$#');
+            $createdOutageId = (int) basename($savedPath);
         });
+
+        $submittedOutage = Outage::query()->findOrFail($createdOutageId);
+        expect($submittedOutage->classification)->toBe('provider_network')
+            ->and($submittedOutage->started_at->format('Y-m-d\\TH:i'))->toBe('2026-07-19T09:15')
+            ->and($submittedOutage->reported_at?->format('Y-m-d\\TH:i'))->toBe('2026-07-19T09:30')
+            ->and($submittedOutage->restored_at?->format('Y-m-d\\TH:i'))->toBe('2026-07-19T11:45');
     } finally {
+        Outage::query()
+            ->where('subscription_id', $subscription->id)
+            ->where('notes', $submittedOutageNotes)
+            ->delete();
         $outage->delete();
         $subscription->delete();
         $longNameProvider->delete();
