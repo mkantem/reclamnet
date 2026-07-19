@@ -81,7 +81,18 @@ it('accepts native datetime-local values and records provider report time', func
         ->classification->toBe('provider_network');
 });
 
-it('rejects report time before start and restoration before report', function () {
+it('rejects report time before start', function () {
+    $subscription = outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', '2026-07-03T08:00')
+        ->set('reportedAt', '2026-07-03T07:00')
+        ->call('save')
+        ->assertHasErrors(['reportedAt']);
+});
+
+it('rejects restoration after start but before report', function () {
     $subscription = outageSubscription();
 
     Livewire::test(OutageForm::class)
