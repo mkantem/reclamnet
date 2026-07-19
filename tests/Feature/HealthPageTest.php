@@ -11,3 +11,11 @@ it('renders accessible responsive navigation', function () {
         ->assertSee('aria-current="page"', false)
         ->assertSee('class="app-shell"', false);
 });
+
+it('gives checkbox and radio labels a compact accessible target', function () {
+    $css = file_get_contents(resource_path('css/app.css'));
+
+    expect($css)->toMatch(
+        "/label:has\\(> input\\[type='checkbox'\\]\\),\\s*label:has\\(> input\\[type='radio'\\]\\)\\s*\\{[^}]*min-height: 2\\.5rem;/s",
+    );
+});

@@ -323,6 +323,15 @@ textarea {
     accent-color: var(--color-primary);
 }
 
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    cursor: pointer;
+}
+
 .field-hint {
     margin: 0.35rem 0 0;
     color: var(--color-muted);
