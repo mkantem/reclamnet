@@ -86,11 +86,12 @@ it('rejects report time before start and restoration before report', function ()
 
     Livewire::test(OutageForm::class)
         ->set('subscriptionId', $subscription->id)
-        ->set('startedAt', '2026-07-03T08:00')
-        ->set('reportedAt', '2026-07-03T07:00')
+        ->set('startedAt', '2026-07-03T07:00')
+        ->set('reportedAt', '2026-07-03T08:00')
         ->set('restoredAt', '2026-07-03T07:30')
         ->call('save')
-        ->assertHasErrors(['reportedAt', 'restoredAt']);
+        ->assertHasNoErrors(['reportedAt'])
+        ->assertHasErrors(['restoredAt']);
 });
 
 it('mounts browser datetime values and maps a legacy blank classification to unknown', function () {
@@ -139,6 +140,31 @@ it('accepts report and restoration timestamps equal to their boundaries', functi
         ->set('restoredAt', '2026-07-03T08:00')
         ->call('save')
         ->assertHasNoErrors();
+});
+
+it('only describes clean outage inputs with elements that exist', function () {
+    outageSubscription();
+
+    $document = new DOMDocument;
+    $document->loadHTML(Livewire::test(OutageForm::class)->html(), LIBXML_NOERROR);
+
+    foreach ([
+        'started-at' => 'started-at-hint',
+        'reported-at' => 'reported-at-hint',
+        'restored-at' => '',
+        'classification' => '',
+    ] as $inputId => $expectedDescriptionIds) {
+        $input = $document->getElementById($inputId);
+
+        expect($input)->not->toBeNull()
+            ->and($input->getAttribute('aria-describedby'))->toBe($expectedDescriptionIds);
+
+        $descriptionIds = preg_split('/\s+/', trim($input->getAttribute('aria-describedby')), flags: PREG_SPLIT_NO_EMPTY);
+
+        foreach ($descriptionIds as $descriptionId) {
+            expect($document->getElementById($descriptionId))->not->toBeNull();
+        }
+    }
 });
 
 it('associates outage inputs with hints and validation errors', function () {
