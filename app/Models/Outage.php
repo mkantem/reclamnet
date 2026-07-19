@@ -8,14 +8,24 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Outage extends Model
 {
+    public const CLASSIFICATIONS = [
+        'provider_network' => 'Provider or network issue',
+        'customer_equipment' => 'Customer equipment',
+        'planned_maintenance' => 'Planned maintenance',
+        'non_payment' => 'Non-payment suspension',
+        'unknown' => 'Unknown',
+        'other' => 'Other',
+    ];
+
     protected $fillable = [
-        'subscription_id', 'started_at', 'restored_at', 'status', 'source', 'classification', 'notes',
+        'subscription_id', 'started_at', 'reported_at', 'restored_at', 'status', 'source', 'classification', 'notes',
     ];
 
     protected function casts(): array
     {
         return [
             'started_at' => 'datetime',
+            'reported_at' => 'datetime',
             'restored_at' => 'datetime',
         ];
     }

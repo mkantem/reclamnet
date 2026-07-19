@@ -63,14 +63,44 @@ function otherHouseholdSubscription(): Subscription
     ]);
 }
 
+it('accepts native datetime-local values and records provider report time', function () {
+    $subscription = outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', '2026-07-03T07:24')
+        ->set('reportedAt', '2026-07-03T08:00')
+        ->set('restoredAt', '2026-07-10T07:24')
+        ->set('classification', 'provider_network')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Outage::query()->first())
+        ->started_at->format('Y-m-d H:i')->toBe('2026-07-03 07:24')
+        ->reported_at->format('Y-m-d H:i')->toBe('2026-07-03 08:00')
+        ->classification->toBe('provider_network');
+});
+
+it('rejects report time before start and restoration before report', function () {
+    $subscription = outageSubscription();
+
+    Livewire::test(OutageForm::class)
+        ->set('subscriptionId', $subscription->id)
+        ->set('startedAt', '2026-07-03T08:00')
+        ->set('reportedAt', '2026-07-03T07:00')
+        ->set('restoredAt', '2026-07-03T07:30')
+        ->call('save')
+        ->assertHasErrors(['reportedAt', 'restoredAt']);
+});
+
 it('records a manual outage and its restoration', function () {
     $subscription = outageSubscription();
 
     Livewire::test(OutageForm::class)
         ->set('subscriptionId', $subscription->id)
-        ->set('startedAt', '2026-01-10 08:00')
-        ->set('restoredAt', '2026-01-12 08:00')
-        ->set('classification', 'network')
+        ->set('startedAt', '2026-01-10T08:00')
+        ->set('restoredAt', '2026-01-12T08:00')
+        ->set('classification', 'provider_network')
         ->set('notes', 'Router showed a red light.')
         ->call('save')
         ->assertHasNoErrors();
@@ -78,7 +108,7 @@ it('records a manual outage and its restoration', function () {
     expect(Outage::query()->first())
         ->status->toBe('restored')
         ->source->toBe('manual')
-        ->classification->toBe('network')
+        ->classification->toBe('provider_network')
         ->restored_at->format('Y-m-d H:i')->toBe('2026-01-12 08:00');
 });
 
@@ -87,8 +117,8 @@ it('rejects a restoration before the outage began', function () {
 
     Livewire::test(OutageForm::class)
         ->set('subscriptionId', $subscription->id)
-        ->set('startedAt', '2026-01-12 08:00')
-        ->set('restoredAt', '2026-01-10 08:00')
+        ->set('startedAt', '2026-01-12T08:00')
+        ->set('restoredAt', '2026-01-10T08:00')
         ->call('save')
         ->assertHasErrors(['restoredAt']);
 });

@@ -23,16 +23,28 @@
                     @error('subscriptionId') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Classification <input wire:model="classification" type="text"></label>
-                    @error('classification') <p class="field-error">{{ $message }}</p> @enderror
-                </div>
-                <div class="field">
-                    <label>Outage started <input wire:model="startedAt" type="datetime-local"></label>
+                    <label>Actual outage start <input wire:model="startedAt" type="datetime-local"></label>
+                    <p class="field-hint">When the connection stopped working.</p>
                     @error('startedAt') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Restored <input wire:model="restoredAt" type="datetime-local"></label>
+                    <label>First reported to provider — optional <input wire:model="reportedAt" type="datetime-local"></label>
+                    <p class="field-hint">Some providers count eligible downtime from this time.</p>
+                    @error('reportedAt') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div class="field">
+                    <label>Service restored — optional <input wire:model="restoredAt" type="datetime-local"></label>
                     @error('restoredAt') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div class="field">
+                    <label>Likely cause
+                        <select wire:model="classification">
+                            @foreach ($classificationOptions as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    @error('classification') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
                     <label>Notes <textarea wire:model="notes"></textarea></label>

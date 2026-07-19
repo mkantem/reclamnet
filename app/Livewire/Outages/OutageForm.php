@@ -16,9 +16,11 @@ class OutageForm extends Component
 
     public string $startedAt = '';
 
+    public string $reportedAt = '';
+
     public string $restoredAt = '';
 
-    public string $classification = '';
+    public string $classification = 'unknown';
 
     public string $notes = '';
 
@@ -30,9 +32,10 @@ class OutageForm extends Component
 
         $this->outage = app(CurrentHousehold::class)->outage($outage->id);
         $this->subscriptionId = (string) $outage->subscription_id;
-        $this->startedAt = $outage->started_at->format('Y-m-d H:i');
-        $this->restoredAt = $outage->restored_at?->format('Y-m-d H:i') ?? '';
-        $this->classification = $outage->classification ?? '';
+        $this->startedAt = $outage->started_at->format('Y-m-d\TH:i');
+        $this->reportedAt = $outage->reported_at?->format('Y-m-d\TH:i') ?? '';
+        $this->restoredAt = $outage->restored_at?->format('Y-m-d\TH:i') ?? '';
+        $this->classification = $outage->classification ?: 'unknown';
         $this->notes = $outage->notes ?? '';
     }
 
@@ -49,6 +52,7 @@ class OutageForm extends Component
         $outage->fill([
             'subscription_id' => $subscription->id,
             'started_at' => $data['startedAt'],
+            'reported_at' => $data['reportedAt'] ?: null,
             'restored_at' => $data['restoredAt'] ?: null,
             'status' => $data['restoredAt'] === '' ? 'open' : 'restored',
             'source' => 'manual',
@@ -66,6 +70,7 @@ class OutageForm extends Component
                 ->with('provider')
                 ->orderBy('name')
                 ->get(),
+            'classificationOptions' => Outage::CLASSIFICATIONS,
         ])->layout('components.layouts.app');
     }
 
@@ -78,10 +83,26 @@ class OutageForm extends Component
                 'integer',
                 Rule::exists('subscriptions', 'id')->where('household_id', app(CurrentHousehold::class)->id()),
             ],
-            'startedAt' => ['required', 'date_format:Y-m-d H:i'],
-            'restoredAt' => ['nullable', 'date_format:Y-m-d H:i', 'after_or_equal:startedAt'],
-            'classification' => ['nullable', 'string', 'max:255'],
+            'startedAt' => ['required', 'date_format:Y-m-d\TH:i'],
+            'reportedAt' => ['nullable', 'date_format:Y-m-d\TH:i', 'after_or_equal:startedAt'],
+            'restoredAt' => [
+                'nullable',
+                'date_format:Y-m-d\TH:i',
+                'after_or_equal:startedAt',
+                Rule::when($this->reportedAt !== '', 'after_or_equal:reportedAt'),
+            ],
+            'classification' => ['required', Rule::in(array_keys(Outage::CLASSIFICATIONS))],
             'notes' => ['nullable', 'string'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    protected function validationAttributes(): array
+    {
+        return [
+            'startedAt' => 'actual outage start',
+            'reportedAt' => 'first reported to provider',
+            'restoredAt' => 'service restored',
         ];
     }
 }
