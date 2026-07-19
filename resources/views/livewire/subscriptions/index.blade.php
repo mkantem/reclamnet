@@ -1,16 +1,32 @@
-<section>
-    <header>
-        <h1>Subscriptions</h1>
-        <a href="{{ route('subscriptions.create') }}">Add subscription</a>
+<section class="page">
+    <header class="page-header">
+        <div>
+            <h1>Subscriptions</h1>
+            <p>Manage household fibre plans and billing details.</p>
+        </div>
+        <a class="button button-primary" href="{{ route('subscriptions.create') }}">Add subscription</a>
     </header>
 
-    @forelse ($subscriptions as $subscription)
-        <article>
-            <h2>{{ $subscription->name }}</h2>
-            <p>{{ $subscription->provider->name }} — {{ $subscription->monthly_price_minor }} {{ $subscription->currency }}</p>
-            <a href="{{ route('subscriptions.edit', $subscription) }}">Edit {{ $subscription->name }}</a>
-        </article>
-    @empty
-        <p>No subscriptions yet.</p>
-    @endforelse
+    <div class="card-grid">
+        @forelse ($subscriptions as $subscription)
+            <article class="card">
+                <h2>{{ $subscription->name }}</h2>
+                <dl class="metadata-list">
+                    <dt>Provider</dt>
+                    <dd>{{ $subscription->provider->name }}</dd>
+                    <dt>Monthly price</dt>
+                    <dd>{{ $subscription->monthly_price_minor }} {{ $subscription->currency }}</dd>
+                </dl>
+                <p>
+                    <a class="button button-secondary" href="{{ route('subscriptions.edit', $subscription) }}">Edit {{ $subscription->name }}</a>
+                </p>
+            </article>
+        @empty
+            <div class="empty-state">
+                <h2>No subscriptions yet.</h2>
+                <p>Add a subscription to start tracking your fibre service.</p>
+                <a class="button button-primary" href="{{ route('subscriptions.create') }}">Add subscription</a>
+            </div>
+        @endforelse
+    </div>
 </section>
