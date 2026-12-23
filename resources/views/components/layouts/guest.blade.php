@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ $title ?? 'Connection record' }}</title>
+        <script>
+            (() => {
+                try {
+                    const stored = localStorage.getItem('theme');
+                    const theme = stored === 'dark' || stored === 'light'
+                        ? stored
+                        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                    document.documentElement.dataset.theme = theme;
+                } catch {
+                    document.documentElement.dataset.theme = 'light';
+                }
+            })();
+        </script>
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @livewireStyles
+    </head>
+    <body>
+        <div class="auth-shell">
+            <header class="auth-topbar">
+                <a class="brand" href="{{ route('login') }}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
+                        <path d="M5 8.5a10 10 0 0 1 14 0M8 12a5.7 5.7 0 0 1 8 0M11 15.5a1.4 1.4 0 0 1 2 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                        <circle cx="12" cy="19" r="1.5" fill="currentColor" />
+                    </svg>
+                    <span>Connection record</span>
+                </a>
+
+                <button
+                    class="theme-toggle"
+                    type="button"
+                    role="switch"
+                    aria-checked="false"
+                    aria-label="Dark mode"
+                    data-theme-toggle
+                >
+                    <span class="theme-toggle-label">Dark mode</span>
+                    <span class="theme-toggle-icons" aria-hidden="true">
+                        <svg class="theme-icon-sun" viewBox="0 0 20 20" fill="none">
+                            <circle cx="10" cy="10" r="3.5" stroke="currentColor" stroke-width="1.75" />
+                            <path d="M10 2.5v2M10 15.5v2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M2.5 10h2M15.5 10h2M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        </svg>
+                        <span class="theme-switch-track">
+                            <span class="theme-switch-thumb"></span>
+                        </span>
+                        <svg class="theme-icon-moon" viewBox="0 0 20 20" fill="none">
+                            <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        </svg>
+                    </span>
+                </button>
+            </header>
+
+            <main class="auth-main">
+                {{ $slot }}
+            </main>
+        </div>
+
+        @livewireScripts
+    </body>
+</html>

@@ -8,6 +8,7 @@ use App\Models\Household;
 use App\Models\Outage;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -17,9 +18,13 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
+
 function outageSubscription(): Subscription
 {
-    $household = Household::create(['name' => 'Home', 'time_zone' => 'UTC']);
+    $household = Household::create(['user_id' => auth()->id(), 'name' => 'Home', 'time_zone' => 'UTC']);
     $provider = Provider::create([
         'household_id' => $household->id,
         'name' => 'TestNet',
@@ -42,7 +47,11 @@ function outageSubscription(): Subscription
 
 function otherHouseholdSubscription(): Subscription
 {
-    $household = Household::create(['name' => 'Other home', 'time_zone' => 'UTC']);
+    $household = Household::create([
+        'user_id' => User::factory()->create()->id,
+        'name' => 'Other home',
+        'time_zone' => 'UTC',
+    ]);
     $provider = Provider::create([
         'household_id' => $household->id,
         'name' => 'OtherNet',

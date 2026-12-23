@@ -5,10 +5,15 @@ use App\Livewire\Subscriptions\SubscriptionForm;
 use App\Models\Household;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 function validPolicy(): array
 {
@@ -41,7 +46,11 @@ it('saves a provider with its policy configuration', function () {
 
 it('saves a subscription for a selected provider', function () {
     $provider = Provider::create([
-        'household_id' => Household::create(['name' => 'Home', 'time_zone' => 'UTC'])->id,
+        'household_id' => Household::create([
+            'user_id' => auth()->id(),
+            'name' => 'Home',
+            'time_zone' => 'UTC',
+        ])->id,
         'name' => 'TestNet',
         'country_code' => 'ML',
         'policy' => validPolicy(),

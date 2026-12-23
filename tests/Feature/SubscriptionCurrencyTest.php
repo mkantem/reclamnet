@@ -4,15 +4,22 @@ use App\Livewire\Subscriptions\SubscriptionForm;
 use App\Models\Household;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Services\CurrentHousehold;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-function currencyTestProvider(): Provider
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
+
+function currencyTestProvider(bool $otherUser = false): Provider
 {
-    return Household::create(['name' => 'Home', 'time_zone' => 'UTC'])->providers()->create([
+    $userId = $otherUser ? User::factory()->create()->id : auth()->id();
+
+    return Household::create(['user_id' => $userId, 'name' => 'Home', 'time_zone' => 'UTC'])->providers()->create([
         'name' => 'TestNet', 'country_code' => 'ML', 'policy' => [],
     ]);
 }
@@ -133,7 +140,7 @@ it('allows a currency change before there are any claims', function () {
 
 it('scopes subscription currency edits and provider selection to the current household', function () {
     $subscription = currencyTestSubscription(currencyTestProvider());
-    $otherProvider = currencyTestProvider();
+    $otherProvider = currencyTestProvider(otherUser: true);
     $otherSubscription = currencyTestSubscription($otherProvider, 'XOF');
 
     $this->get(route('subscriptions.edit', $otherSubscription))->assertNotFound();

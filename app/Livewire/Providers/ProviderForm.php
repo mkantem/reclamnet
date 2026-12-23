@@ -3,8 +3,8 @@
 namespace App\Livewire\Providers;
 
 use App\Domain\Policies\ProviderPolicy;
-use App\Models\Household;
 use App\Models\Provider;
+use App\Services\CurrentHousehold;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -64,6 +64,7 @@ class ProviderForm extends Component
             return;
         }
 
+        $provider = app(CurrentHousehold::class)->provider($provider->id);
         $this->provider = $provider;
         $this->name = $provider->name;
         $this->countryCode = $provider->country_code;
@@ -98,9 +99,11 @@ class ProviderForm extends Component
             $policy['notes'] = $this->policyNotes;
         }
 
-        $provider = $this->provider ?? new Provider([
-            'household_id' => Household::firstOrCreate(['name' => 'Household'], ['time_zone' => 'UTC'])->id,
-        ]);
+        $provider = $this->provider
+            ? app(CurrentHousehold::class)->provider($this->provider->id)
+            : new Provider([
+                'household_id' => app(CurrentHousehold::class)->ensureForCurrentUser()->id,
+            ]);
 
         $provider->fill([
             'name' => $data['name'],

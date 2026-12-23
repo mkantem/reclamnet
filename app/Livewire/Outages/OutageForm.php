@@ -74,11 +74,15 @@ class OutageForm extends Component
             $classificationOptions[$classification] = $classification.' (historical cause)';
         }
 
+        $household = app(CurrentHousehold::class);
+
         return view('livewire.outages.outage-form', [
-            'subscriptions' => app(CurrentHousehold::class)->subscriptions()
-                ->with('provider')
-                ->orderBy('name')
-                ->get(),
+            'subscriptions' => $household->idOrNull() === null
+                ? collect()
+                : $household->subscriptions()
+                    ->with('provider')
+                    ->orderBy('name')
+                    ->get(),
             'classificationOptions' => $classificationOptions,
         ])->layout('components.layouts.app');
     }
@@ -90,7 +94,7 @@ class OutageForm extends Component
             'subscriptionId' => [
                 'required',
                 'integer',
-                Rule::exists('subscriptions', 'id')->where('household_id', app(CurrentHousehold::class)->id()),
+                Rule::exists('subscriptions', 'id')->where('household_id', app(CurrentHousehold::class)->idOrNull() ?? 0),
             ],
             'startedAt' => ['required', 'date_format:Y-m-d\TH:i'],
             'reportedAt' => ['nullable', 'date_format:Y-m-d\TH:i', 'after_or_equal:startedAt'],

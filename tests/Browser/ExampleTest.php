@@ -4,20 +4,20 @@ use App\Models\Household;
 use App\Models\Outage;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Laravel\Dusk\Browser;
 
 test('compact interface remains usable across the responsive route matrix', function () {
-    $household = Household::query()->orderBy('id')->first();
-    $createdHousehold = false;
-
-    if ($household === null) {
-        $household = Household::create([
-            'name' => 'Dusk viewport household',
-            'time_zone' => 'UTC',
-        ]);
-        $createdHousehold = true;
-    }
+    $user = User::factory()->create([
+        'email' => 'dusk-viewport@example.com',
+        'password' => 'password123',
+    ]);
+    $household = Household::create([
+        'user_id' => $user->id,
+        'name' => 'Dusk viewport household',
+        'time_zone' => 'UTC',
+    ]);
 
     $provider = Provider::create([
         'household_id' => $household->id,
@@ -73,10 +73,14 @@ test('compact interface remains usable across the responsive route matrix', func
         'Outages index' => ['/outages', 'Outages', true],
         'Outages create' => ['/outages/create', 'Record outage', true],
         'Outage detail' => [route('outages.show', $outage, absolute: false), 'Outage: Dusk viewport fibre', true],
+        'Claims index' => ['/claims', 'Claims & reclamations', true],
+        'Claims create' => ['/claims/create', 'New reclamation claim', true],
     ];
 
     try {
-        $this->browse(function (Browser $browser) use ($routes, $setViewport, $longNameProvider, $subscription, $submittedOutageNotes, &$createdOutageId) {
+        $this->browse(function (Browser $browser) use ($user, $routes, $setViewport, $longNameProvider, $subscription, $submittedOutageNotes, &$createdOutageId) {
+            $browser->loginAs($user);
+
             foreach ([320, 375, 768, 1024, 1280] as $width) {
                 $setViewport($browser, $width);
 
@@ -133,7 +137,7 @@ test('compact interface remains usable across the responsive route matrix', func
                                 && navRect.right <= window.innerWidth + 0.5
                                 && navRect.top < window.innerHeight
                                 && navRect.bottom > 0
-                                && nav.querySelectorAll('a').length === 4
+                                && nav.querySelectorAll('a').length === 5
                                 && nav.querySelectorAll('a[aria-current="page"]').length === 1,
                             minimumTapHeight: Math.min(
                                 ...tappableControls.map((control) => control.getBoundingClientRect().height),
@@ -295,9 +299,7 @@ test('compact interface remains usable across the responsive route matrix', func
         $subscription->delete();
         $longNameProvider->delete();
         $provider->delete();
-
-        if ($createdHousehold) {
-            $household->delete();
-        }
+        $household->delete();
+        $user->delete();
     }
 });

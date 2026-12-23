@@ -4,10 +4,15 @@ use App\Livewire\Outages\OutageForm;
 use App\Models\Household;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 it('shows the application home page', function () {
     $this->get('/')->assertOk()->assertSee('Set up outage tracking');
@@ -22,7 +27,7 @@ it('renders accessible responsive navigation', function () {
 });
 
 it('shows a healthy operational overview for an active subscription', function () {
-    $household = Household::create(['name' => 'Home', 'time_zone' => 'UTC']);
+    $household = Household::create(['user_id' => auth()->id(), 'name' => 'Home', 'time_zone' => 'UTC']);
     $provider = Provider::create([
         'household_id' => $household->id,
         'name' => 'Moov Africa',
@@ -68,7 +73,7 @@ it('shows a healthy operational overview for an active subscription', function (
 });
 
 it('surfaces an active outage in the service health panel', function () {
-    $household = Household::create(['name' => 'Home', 'time_zone' => 'UTC']);
+    $household = Household::create(['user_id' => auth()->id(), 'name' => 'Home', 'time_zone' => 'UTC']);
     $provider = Provider::create([
         'household_id' => $household->id,
         'name' => 'Moov Africa',
@@ -184,7 +189,7 @@ it('distinguishes an unknown pending claim amount from a recorded zero', functio
 it('shows only dashboard records whose subscription and provider belong to the current household', function () {
     $currentProvider = dashboardTestProvider();
     dashboardTestSubscription($currentProvider);
-    $otherProvider = dashboardTestProvider('Other household provider');
+    $otherProvider = dashboardTestProvider('Other household provider', otherUser: true);
     $otherSubscription = dashboardTestSubscription($otherProvider);
     $otherSubscription->update(['name' => 'Other household service']);
     $mismatchedSubscription = dashboardTestSubscription($otherProvider, 'USD');
@@ -223,9 +228,13 @@ it('shows only dashboard records whose subscription and provider belong to the c
         ->assertDontSee('Mismatched service');
 });
 
-function dashboardTestProvider(string $name = 'Dashboard test provider'): Provider
+function dashboardTestProvider(string $name = 'Dashboard test provider', bool $otherUser = false): Provider
 {
-    $household = Household::create(['name' => 'Test Household', 'time_zone' => 'UTC']);
+    $household = Household::create([
+        'user_id' => $otherUser ? User::factory()->create()->id : auth()->id(),
+        'name' => 'Test Household',
+        'time_zone' => 'UTC',
+    ]);
 
     return Provider::create([
         'household_id' => $household->id,

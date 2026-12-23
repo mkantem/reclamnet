@@ -1,0 +1,135 @@
+<?php
+
+use App\Domain\Claims\ClaimGenerationService;
+use App\Models\Contact;
+use App\Models\Evidence;
+use App\Models\Household;
+use App\Models\Outage;
+use App\Models\Provider;
+use App\Models\Subscription;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+
+uses(RefreshDatabase::class);
+
+it('exports a valid PDF reclamation dossier including outage periods, contacts, and embedded evidence', function () {
+    Storage::fake('evidence');
+
+    // 1x1 valid PNG and JPEG binaries
+    $png = base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        true,
+    );
+    $jpeg = base64_decode(
+        '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+        true,
+    );
+    Storage::disk('evidence')->put('outage-evidence/router-led.png', $png);
+    Storage::disk('evidence')->put('outage-evidence/speedtest.jpg', $jpeg);
+    Storage::disk('evidence')->put('outage-evidence/ticket-log.txt', 'Ticket #MOOV-442 confirmed.');
+
+    $user = User::factory()->create(['name' => 'Mahamadou Kante', 'email' => 'mk@example.com']);
+    $this->actingAs($user);
+
+    $household = Household::create(['user_id' => $user->id, 'name' => 'Bamako Home', 'time_zone' => 'UTC']);
+    $provider = Provider::create([
+        'household_id' => $household->id,
+        'name' => 'Moov Africa',
+        'country_code' => 'ML',
+        'contacts' => ['telephone' => '+223 20 00 00 00'],
+        'policy' => [
+            'eligibility_start' => 'outage_start',
+            'require_customer_service_report' => false,
+            'minimum_outage_minutes' => 0,
+            'deductible_minutes_per_incident' => 0,
+            'credit_unit' => 'hour',
+            'rounding' => 'exact',
+            'credit_method' => 'proportional_monthly',
+            'fixed_credit_minor' => null,
+            'maximum_credit_per_period_minor' => null,
+            'accumulation' => 'billing_period',
+            'compensation_threshold_minutes' => 0,
+            'excluded_classifications' => [],
+        ],
+    ]);
+    $subscription = Subscription::create([
+        'household_id' => $household->id,
+        'provider_id' => $provider->id,
+        'name' => 'Home Fibre',
+        'account_reference' => 'MOOV-FIBRE-42',
+        'monthly_price_minor' => 15000,
+        'currency' => 'XOF',
+        'billing_cycle' => 'monthly',
+        'billing_anchor_day' => 1,
+        'time_zone' => 'UTC',
+    ]);
+    $outage = Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-01 00:00:00',
+        'reported_at' => '2026-07-01 01:00:00',
+        'restored_at' => '2026-07-31 00:00:00',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+        'notes' => 'Full month fibre cut on street cabinet.',
+    ]);
+    Contact::create([
+        'outage_id' => $outage->id,
+        'occurred_at' => '2026-07-01 01:00:00',
+        'channel' => 'telephone',
+        'contacted' => true,
+        'ticket_reference' => 'MOOV-442',
+        'summary' => 'Escalated to regional fibre crew.',
+    ]);
+    $pngEvidence = Evidence::create([
+        'outage_id' => $outage->id,
+        'original_name' => 'router-led.png',
+        'stored_name' => 'outage-evidence/router-led.png',
+        'mime_type' => 'image/png',
+        'size_bytes' => strlen($png),
+        'captured_at' => '2026-07-01 00:30:00',
+        'note' => 'Red LOS LED on ONT.',
+    ]);
+    Evidence::create([
+        'outage_id' => $outage->id,
+        'original_name' => 'speedtest.jpg',
+        'stored_name' => 'outage-evidence/speedtest.jpg',
+        'mime_type' => 'image/jpeg',
+        'size_bytes' => strlen($jpeg),
+        'captured_at' => '2026-07-01 00:45:00',
+        'note' => 'Zero throughput screenshot.',
+    ]);
+    Evidence::create([
+        'outage_id' => $outage->id,
+        'original_name' => 'ticket-log.txt',
+        'stored_name' => 'outage-evidence/ticket-log.txt',
+        'mime_type' => 'text/plain',
+        'size_bytes' => 27,
+        'captured_at' => '2026-07-01 01:05:00',
+        'note' => 'SMS transcript.',
+    ]);
+
+    $claim = app(ClaimGenerationService::class)->createClaim(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+        15000,
+        'Please deduct the full monthly fee.',
+    );
+
+    $pdfResponse = $this->get(route('claims.pdf', $claim));
+
+    $pdfResponse->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    expect($pdfResponse->getContent())->toStartWith('%PDF-')
+        ->and(strlen($pdfResponse->getContent()))->toBeGreaterThan(2000);
+
+    $evidenceResponse = $this->get(route('evidence.show', $pngEvidence));
+
+    $evidenceResponse->assertOk()
+        ->assertHeader('x-content-type-options', 'nosniff')
+        ->assertDownload('router-led.png');
+});

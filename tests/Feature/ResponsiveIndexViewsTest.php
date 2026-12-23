@@ -1,9 +1,14 @@
 <?php
 
 use App\Models\Household;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 it('shows lightweight dashboard actions', function () {
     $this->get(route('home'))
@@ -42,7 +47,7 @@ it('shows the principal subscription empty state and creation link', function ()
 });
 
 it('shows the principal outage empty state and creation link', function () {
-    Household::create(['name' => 'Home', 'time_zone' => 'UTC']);
+    Household::create(['user_id' => auth()->id(), 'name' => 'Home', 'time_zone' => 'UTC']);
 
     $this->get(route('outages.index'))
         ->assertOk()

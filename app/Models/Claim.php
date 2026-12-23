@@ -8,6 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Claim extends Model
 {
+    /** @var array<string, string> */
+    public const STATUSES = [
+        'draft' => 'Draft',
+        'submitted' => 'Submitted',
+        'under_review' => 'Under review',
+        'partially_approved' => 'Partially approved',
+        'approved' => 'Approved',
+        'applied' => 'Applied to bill',
+        'rejected' => 'Rejected',
+    ];
+
     protected $fillable = [
         'subscription_id', 'period_start', 'period_end', 'status', 'requested_at', 'submitted_at',
         'provider_reference', 'requested_minor', 'approved_minor', 'applied_minor', 'notes',

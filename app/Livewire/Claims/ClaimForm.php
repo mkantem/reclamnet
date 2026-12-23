@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Livewire\Claims;
+
+use App\Domain\Claims\ClaimGenerationService;
+use App\Models\Subscription;
+use App\Services\CurrentHousehold;
+use Carbon\CarbonImmutable;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Livewire\Component;
+
+class ClaimForm extends Component
+{
+    public string $subscriptionId = '';
+
+    public string $periodStart = '';
+
+    public string $periodEnd = '';
+
+    public string $requestedMinor = '';
+
+    public string $notes = '';
+
+    public bool $requestedMinorTouched = false;
+
+    public function mount(ClaimGenerationService $service): void
+    {
+        $household = app(CurrentHousehold::class);
+
+        if ($household->idOrNull() === null) {
+            return;
+        }
+
+        $firstSubscription = $household->subscriptions()->orderBy('name')->first();
+
+        if ($firstSubscription !== null) {
+            $this->subscriptionId = (string) $firstSubscription->id;
+            $this->applyPreset('last_30_days', $service);
+        } else {
+            $end = CarbonImmutable::now()->startOfMinute();
+            $this->periodStart = $end->subDays(30)->format('Y-m-d\TH:i');
+            $this->periodEnd = $end->format('Y-m-d\TH:i');
+        }
+    }
+
+    public function applyPreset(string $preset, ClaimGenerationService $service): void
+    {
+        if (! in_array($preset, ['last_30_days', 'current_month', 'previous_month'], true)) {
+            return;
+        }
+
+        $subscription = $this->selectedSubscription();
+
+        if ($subscription === null) {
+            $end = CarbonImmutable::now()->startOfMinute();
+            $this->periodStart = $end->subDays(30)->format('Y-m-d\TH:i');
+            $this->periodEnd = $end->format('Y-m-d\TH:i');
+
+            return;
+        }
+
+        $period = $service->presetPeriod($subscription, $preset);
+        $this->periodStart = $period['start']->format('Y-m-d\TH:i');
+        $this->periodEnd = $period['end']->format('Y-m-d\TH:i');
+        $this->requestedMinorTouched = false;
+        $this->syncSuggestedAmount($service);
+    }
+
+    public function updatedSubscriptionId(ClaimGenerationService $service): void
+    {
+        $this->requestedMinorTouched = false;
+        $this->syncSuggestedAmount($service);
+    }
+
+    public function updatedPeriodStart(ClaimGenerationService $service): void
+    {
+        if (! $this->requestedMinorTouched) {
+            $this->syncSuggestedAmount($service);
+        }
+    }
+
+    public function updatedPeriodEnd(ClaimGenerationService $service): void
+    {
+        if (! $this->requestedMinorTouched) {
+            $this->syncSuggestedAmount($service);
+        }
+    }
+
+    public function updatedRequestedMinor(): void
+    {
+        $this->requestedMinorTouched = true;
+    }
+
+    public function save(ClaimGenerationService $service): void
+    {
+        $data = $this->validate();
+        $subscription = app(CurrentHousehold::class)->subscription((int) $data['subscriptionId']);
+        $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodStart']);
+        $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodEnd']);
+
+        $requestedMinor = $data['requestedMinor'] === '' ? null : (int) $data['requestedMinor'];
+        $claim = $service->createClaim($subscription, $start, $end, $requestedMinor, $data['notes']);
+
+        $this->redirectRoute('claims.show', $claim, navigate: true);
+    }
+
+    public function render(ClaimGenerationService $service): View
+    {
+        $household = app(CurrentHousehold::class);
+        $subscriptions = $household->idOrNull() === null
+            ? collect()
+            : $household->subscriptions()->with('provider')->orderBy('name')->get();
+
+        return view('livewire.claims.claim-form', [
+            'subscriptions' => $subscriptions,
+            'preview' => $this->preview($service),
+        ])->layout('components.layouts.app');
+    }
+
+    /** @return array<string, mixed> */
+    protected function rules(): array
+    {
+        return [
+            'subscriptionId' => [
+                'required',
+                'integer',
+                Rule::exists('subscriptions', 'id')->where('household_id', app(CurrentHousehold::class)->idOrNull() ?? 0),
+            ],
+            'periodStart' => ['required', 'date_format:Y-m-d\TH:i'],
+            'periodEnd' => ['required', 'date_format:Y-m-d\TH:i', 'after:periodStart'],
+            'requestedMinor' => ['nullable', 'integer', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ];
+    }
+
+    private function selectedSubscription(): ?Subscription
+    {
+        if ($this->subscriptionId === '' || ! ctype_digit($this->subscriptionId)) {
+            return null;
+        }
+
+        $household = app(CurrentHousehold::class);
+
+        if ($household->idOrNull() === null) {
+            return null;
+        }
+
+        return $household->subscriptions()->with('provider')->find((int) $this->subscriptionId);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function preview(ClaimGenerationService $service): ?array
+    {
+        $subscription = $this->selectedSubscription();
+
+        if ($subscription === null || $this->periodStart === '' || $this->periodEnd === '') {
+            return null;
+        }
+
+        $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->periodStart);
+        $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->periodEnd);
+
+        if ($start === false || $end === false || $end->lessThanOrEqualTo($start)) {
+            return null;
+        }
+
+        return $service->evaluatePeriod($subscription, $start, $end);
+    }
+
+    private function syncSuggestedAmount(ClaimGenerationService $service): void
+    {
+        $preview = $this->preview($service);
+
+        if ($preview === null) {
+            return;
+        }
+
+        $suggested = $preview['calculated_deduction_minor'];
+
+        if ($suggested === 0 && $preview['meets_full_month_threshold']) {
+            $suggested = $preview['subscription']->monthly_price_minor;
+        }
+
+        $this->requestedMinor = (string) $suggested;
+    }
+}

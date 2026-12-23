@@ -4,9 +4,14 @@ use App\Models\Household;
 use App\Models\Outage;
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 it('groups the provider form into responsive sections', function () {
     $response = $this->get(route('providers.create'));
@@ -21,7 +26,7 @@ it('groups the provider form into responsive sections', function () {
 });
 
 it('presents the outage timeline as a workspace card', function () {
-    $household = Household::create(['name' => 'Home', 'time_zone' => 'UTC']);
+    $household = Household::create(['user_id' => auth()->id(), 'name' => 'Home', 'time_zone' => 'UTC']);
     $provider = Provider::create([
         'household_id' => $household->id, 'name' => 'TestNet',
         'country_code' => 'ML', 'policy' => [],

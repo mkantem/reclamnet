@@ -10,11 +10,15 @@ class Index extends Component
 {
     public function render(): View
     {
+        $household = app(CurrentHousehold::class);
+
         return view('livewire.outages.index', [
-            'outages' => app(CurrentHousehold::class)->outages()
-                ->with('subscription.provider')
-                ->latest('started_at')
-                ->get(),
+            'outages' => $household->idOrNull() === null
+                ? collect()
+                : $household->outages()
+                    ->with('subscription.provider')
+                    ->latest('started_at')
+                    ->get(),
         ])->layout('components.layouts.app');
     }
 }

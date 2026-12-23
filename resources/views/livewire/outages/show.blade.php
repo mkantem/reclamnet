@@ -100,6 +100,15 @@
                     </button>
                 </div>
             </div>
+            @if ($outage->evidence->isNotEmpty())
+                <div class="card-actions">
+                    @foreach ($outage->evidence as $evidence)
+                        <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">
+                            Download {{ $evidence->original_name }}
+                        </a>
+                    @endforeach
+                </div>
+            @endif
         </form>
     </section>
 

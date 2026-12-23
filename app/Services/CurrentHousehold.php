@@ -2,10 +2,16 @@
 
 namespace App\Services;
 
+use App\Models\Claim;
+use App\Models\Evidence;
 use App\Models\Household;
 use App\Models\Outage;
+use App\Models\Provider;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class CurrentHousehold
@@ -17,7 +23,80 @@ class CurrentHousehold
 
     public function idOrNull(): ?int
     {
-        return Household::query()->orderBy('id')->value('id');
+        $userId = Auth::id();
+
+        if ($userId === null) {
+            return null;
+        }
+
+        return Household::query()
+            ->where('user_id', $userId)
+            ->orderBy('id')
+            ->value('id');
+    }
+
+    public function ensureForCurrentUser(): Household
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            throw new NotFoundHttpException;
+        }
+
+        return $this->ensureForUser($user);
+    }
+
+    public function ensureForUser(User $user): Household
+    {
+        $existing = Household::query()
+            ->where('user_id', $user->id)
+            ->orderBy('id')
+            ->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($user): Household {
+            $owned = Household::query()
+                ->where('user_id', $user->id)
+                ->orderBy('id')
+                ->first();
+
+            if ($owned !== null) {
+                return $owned;
+            }
+
+            if (User::query()->count() === 1) {
+                $legacy = Household::query()
+                    ->whereNull('user_id')
+                    ->orderBy('id')
+                    ->first();
+
+                if ($legacy !== null) {
+                    $legacy->update(['user_id' => $user->id]);
+
+                    return $legacy;
+                }
+            }
+
+            return Household::create([
+                'user_id' => $user->id,
+                'name' => trim($user->name) !== '' ? $user->name."'s household" : 'Household',
+                'time_zone' => 'UTC',
+            ]);
+        });
+    }
+
+    /** @return Builder<Provider> */
+    public function providers(): Builder
+    {
+        return Provider::query()->where('household_id', $this->id());
+    }
+
+    public function provider(int $providerId): Provider
+    {
+        return $this->providers()->findOrFail($providerId);
     }
 
     /** @return Builder<Subscription> */
@@ -49,5 +128,37 @@ class CurrentHousehold
     public function outage(int $outageId): Outage
     {
         return $this->outages()->findOrFail($outageId);
+    }
+
+    /** @return Builder<Claim> */
+    public function claims(): Builder
+    {
+        $householdId = $this->id();
+
+        return Claim::query()->whereHas('subscription', function (Builder $query) use ($householdId) {
+            $query->where('household_id', $householdId)
+                ->whereHas('provider', fn (Builder $provider) => $provider->where('household_id', $householdId));
+        });
+    }
+
+    public function claim(int $claimId): Claim
+    {
+        return $this->claims()->findOrFail($claimId);
+    }
+
+    /** @return Builder<Evidence> */
+    public function evidence(): Builder
+    {
+        $householdId = $this->id();
+
+        return Evidence::query()->whereHas('outage.subscription', function (Builder $query) use ($householdId) {
+            $query->where('household_id', $householdId)
+                ->whereHas('provider', fn (Builder $provider) => $provider->where('household_id', $householdId));
+        });
+    }
+
+    public function evidenceItem(int $evidenceId): Evidence
+    {
+        return $this->evidence()->findOrFail($evidenceId);
     }
 }

@@ -1,0 +1,299 @@
+<?php
+
+namespace App\Domain\Claims;
+
+use App\Domain\Compensation\CompensationResult;
+use App\Domain\Compensation\CompensationService;
+use App\Models\Claim;
+use App\Models\ClaimItem;
+use App\Models\Outage;
+use App\Models\Subscription;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+final class ClaimGenerationService
+{
+    /** @var array<string, string> */
+    private const INELIGIBLE_LABELS = [
+        'outage_not_restored' => 'Outage not yet restored',
+        'invalid_outage_duration' => 'Invalid outage timestamps',
+        'excluded_classification' => 'Excluded by provider policy',
+        'customer_service_report_required' => 'Provider report required by policy',
+        'no_eligible_outage_minutes' => 'No eligible minutes inside period',
+        'below_minimum_outage_duration' => 'Below minimum duration threshold',
+    ];
+
+    public function __construct(
+        private readonly CompensationService $compensationService = new CompensationService,
+    ) {}
+
+    /**
+     * @return array{start: CarbonImmutable, end: CarbonImmutable}
+     */
+    public function presetPeriod(Subscription $subscription, string $preset, ?CarbonImmutable $referenceNow = null): array
+    {
+        $tz = $subscription->time_zone ?: 'UTC';
+        $now = ($referenceNow ?? CarbonImmutable::now($tz))->setTimezone($tz);
+
+        if ($preset === 'last_30_days') {
+            $end = $now->startOfMinute();
+
+            return [
+                'start' => $end->subDays(30),
+                'end' => $end,
+            ];
+        }
+
+        $anchorDay = $subscription->billing_cycle === 'calendar_month'
+            ? 1
+            : max(1, min(31, (int) $subscription->billing_anchor_day));
+
+        $currentStart = $this->anchorDateForMonth($now->year, $now->month, $anchorDay, $tz);
+
+        if ($now->lessThan($currentStart)) {
+            $prev = $now->subMonthNoOverflow();
+            $currentStart = $this->anchorDateForMonth($prev->year, $prev->month, $anchorDay, $tz);
+        }
+
+        if ($preset === 'previous_month') {
+            $prev = $currentStart->subMonthNoOverflow();
+            $start = $this->anchorDateForMonth($prev->year, $prev->month, $anchorDay, $tz);
+
+            return [
+                'start' => $start,
+                'end' => $currentStart,
+            ];
+        }
+
+        $next = $currentStart->addMonthNoOverflow();
+        $end = $this->anchorDateForMonth($next->year, $next->month, $anchorDay, $tz);
+
+        return [
+            'start' => $currentStart,
+            'end' => $end,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     subscription: Subscription,
+     *     period_start: CarbonImmutable,
+     *     period_end: CarbonImmutable,
+     *     period_minutes: int,
+     *     period_days: float,
+     *     outages: list<array{
+     *         outage: Outage,
+     *         recorded_minutes: int,
+     *         result: CompensationResult,
+     *         ineligible_label: ?string,
+     *         contact_count: int,
+     *         evidence_count: int
+     *     }>,
+     *     outage_count: int,
+     *     restored_outage_count: int,
+     *     open_outage_count: int,
+     *     total_recorded_minutes: int,
+     *     total_eligible_minutes: int,
+     *     coverage_percent: float,
+     *     meets_full_month_threshold: bool,
+     *     threshold_minutes: int,
+     *     meets_policy_threshold: bool,
+     *     calculated_deduction_minor: int,
+     *     contact_count: int,
+     *     evidence_count: int
+     * }
+     */
+    public function evaluatePeriod(
+        Subscription $subscription,
+        CarbonImmutable $periodStart,
+        CarbonImmutable $periodEnd,
+        ?CarbonImmutable $referenceNow = null,
+    ): array {
+        if ($periodEnd->lessThanOrEqualTo($periodStart)) {
+            throw new InvalidArgumentException('The claim period end must be after the period start.');
+        }
+
+        $subscription->loadMissing('provider');
+        $policy = $subscription->provider->policyDefinition();
+        $now = $referenceNow ?? CarbonImmutable::now();
+
+        $outages = $subscription->outages()
+            ->where('started_at', '<', $periodEnd)
+            ->where(function ($query) use ($periodStart): void {
+                $query->whereNull('restored_at')
+                    ->orWhere('restored_at', '>', $periodStart);
+            })
+            ->with([
+                'contacts' => fn ($query) => $query->orderBy('occurred_at'),
+                'evidence' => fn ($query) => $query->orderBy('captured_at')->orderBy('id'),
+            ])
+            ->orderBy('started_at')
+            ->get();
+
+        $periodMinutes = max(1, intdiv($periodEnd->getTimestamp() - $periodStart->getTimestamp(), 60));
+        $items = [];
+        $results = collect();
+        $totalRecordedMinutes = 0;
+        $totalEligibleMinutes = 0;
+        $restoredCount = 0;
+        $openCount = 0;
+        $contactCount = 0;
+        $evidenceCount = 0;
+
+        foreach ($outages as $outage) {
+            $outageStart = CarbonImmutable::instance($outage->started_at);
+            $effectiveEnd = $outage->restored_at !== null
+                ? CarbonImmutable::instance($outage->restored_at)
+                : ($now->lessThan($periodEnd) ? $now : $periodEnd);
+
+            $clippedStart = $outageStart->greaterThan($periodStart) ? $outageStart : $periodStart;
+            $clippedEnd = $effectiveEnd->lessThan($periodEnd) ? $effectiveEnd : $periodEnd;
+            $recordedMinutes = max(0, intdiv($clippedEnd->getTimestamp() - $clippedStart->getTimestamp(), 60));
+
+            if ($outage->restored_at !== null) {
+                $restoredCount++;
+            } else {
+                $openCount++;
+            }
+
+            $result = $this->compensationService->calculate(
+                $outage,
+                $outage->contacts->first(),
+                $subscription,
+                $periodStart,
+                $periodEnd,
+            );
+
+            $results->push($result);
+            $totalRecordedMinutes += $recordedMinutes;
+
+            if ($result->eligible) {
+                $totalEligibleMinutes += $result->eligibleMinutes;
+            }
+
+            $outageContacts = $outage->contacts->count();
+            $outageEvidence = $outage->evidence->count();
+            $contactCount += $outageContacts;
+            $evidenceCount += $outageEvidence;
+
+            $items[] = [
+                'outage' => $outage,
+                'recorded_minutes' => $recordedMinutes,
+                'result' => $result,
+                'ineligible_label' => $result->reason === null
+                    ? null
+                    : (self::INELIGIBLE_LABELS[$result->reason] ?? $result->reason),
+                'contact_count' => $outageContacts,
+                'evidence_count' => $outageEvidence,
+            ];
+        }
+
+        $meetsPolicyThreshold = $totalEligibleMinutes >= $policy->compensationThresholdMinutes;
+        $rawDeduction = $meetsPolicyThreshold
+            ? $this->compensationService->totalPotentialCreditForPeriod($results, $policy)
+            : 0;
+
+        $calculatedDeduction = $policy->creditMethod === 'proportional_monthly'
+            ? min($rawDeduction, $subscription->monthly_price_minor)
+            : $rawDeduction;
+
+        $meetsFullMonth = $totalRecordedMinutes >= (30 * 1440) || $totalRecordedMinutes >= $periodMinutes;
+        $coveragePercent = min(100.0, round(($totalRecordedMinutes / $periodMinutes) * 100, 1));
+
+        return [
+            'subscription' => $subscription,
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+            'period_minutes' => $periodMinutes,
+            'period_days' => round($periodMinutes / 1440, 1),
+            'outages' => $items,
+            'outage_count' => count($items),
+            'restored_outage_count' => $restoredCount,
+            'open_outage_count' => $openCount,
+            'total_recorded_minutes' => $totalRecordedMinutes,
+            'total_eligible_minutes' => $totalEligibleMinutes,
+            'coverage_percent' => $coveragePercent,
+            'meets_full_month_threshold' => $meetsFullMonth,
+            'threshold_minutes' => $policy->compensationThresholdMinutes,
+            'meets_policy_threshold' => $meetsPolicyThreshold,
+            'calculated_deduction_minor' => $calculatedDeduction,
+            'contact_count' => $contactCount,
+            'evidence_count' => $evidenceCount,
+        ];
+    }
+
+    public function createClaim(
+        Subscription $subscription,
+        CarbonImmutable $periodStart,
+        CarbonImmutable $periodEnd,
+        ?int $requestedMinor = null,
+        ?string $notes = null,
+    ): Claim {
+        $summary = $this->evaluatePeriod($subscription, $periodStart, $periodEnd);
+
+        return DB::transaction(function () use ($subscription, $periodStart, $periodEnd, $requestedMinor, $notes, $summary): Claim {
+            $claim = Claim::create([
+                'subscription_id' => $subscription->id,
+                'period_start' => $periodStart,
+                'period_end' => $periodEnd,
+                'status' => 'draft',
+                'requested_at' => now(),
+                'requested_minor' => $requestedMinor ?? $summary['calculated_deduction_minor'],
+                'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+            ]);
+
+            $this->replaceItems($claim, $summary['outages']);
+
+            return $claim->load(['subscription.provider', 'items.outage.contacts', 'items.outage.evidence']);
+        });
+    }
+
+    public function syncDraftClaim(Claim $claim): Claim
+    {
+        if ($claim->status !== 'draft') {
+            throw new InvalidArgumentException('Only draft claims can be recalculated.');
+        }
+
+        $claim->loadMissing('subscription.provider');
+        $summary = $this->evaluatePeriod(
+            $claim->subscription,
+            CarbonImmutable::instance($claim->period_start),
+            CarbonImmutable::instance($claim->period_end),
+        );
+
+        return DB::transaction(function () use ($claim, $summary): Claim {
+            $claim->update([
+                'requested_minor' => $summary['calculated_deduction_minor'],
+            ]);
+
+            $this->replaceItems($claim, $summary['outages']);
+
+            return $claim->fresh(['subscription.provider', 'items.outage.contacts', 'items.outage.evidence']);
+        });
+    }
+
+    /**
+     * @param  list<array{outage: Outage, result: CompensationResult}>  $evaluatedOutages
+     */
+    private function replaceItems(Claim $claim, array $evaluatedOutages): void
+    {
+        $claim->items()->delete();
+
+        foreach ($evaluatedOutages as $item) {
+            ClaimItem::create([
+                'claim_id' => $claim->id,
+                'outage_id' => $item['outage']->id,
+                'eligible_minutes' => $item['result']->eligibleMinutes,
+                'requested_minor' => $item['result']->potentialCreditMinor,
+            ]);
+        }
+    }
+
+    private function anchorDateForMonth(int $year, int $month, int $anchorDay, string $tz): CarbonImmutable
+    {
+        $daysInMonth = CarbonImmutable::create($year, $month, 1, 0, 0, 0, $tz)->daysInMonth;
+
+        return CarbonImmutable::create($year, $month, min($anchorDay, $daysInMonth), 0, 0, 0, $tz);
+    }
+}

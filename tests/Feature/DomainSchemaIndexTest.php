@@ -12,6 +12,7 @@ it('indexes every ownership foreign key', function (string $table, string $colum
         fn (array $index): bool => ($index['columns'][0] ?? null) === $column
     ))->toBeTrue();
 })->with([
+    ['households', 'user_id'],
     ['providers', 'household_id'],
     ['subscriptions', 'household_id'],
     ['subscriptions', 'provider_id'],

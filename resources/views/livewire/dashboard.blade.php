@@ -156,11 +156,15 @@
                     <p class="dashboard-eyebrow">Follow-up</p>
                     <h2 id="claims-attention-heading">Claims requiring attention</h2>
                 </div>
+                <a href="{{ route('claims.index') }}">View all</a>
             </header>
             @if ($pendingClaims->isEmpty())
                 <div class="dashboard-empty-compact">
                     <strong>Nothing waiting</strong>
                     <p>Claims will appear here after eligible outages are grouped.</p>
+                    @if ($hasSubscriptions)
+                        <a class="button button-secondary" href="{{ route('claims.create') }}">New claim</a>
+                    @endif
                 </div>
             @else
                 <div class="dashboard-list">
@@ -174,6 +178,7 @@
                                 <p>{{ $claim->period_start?->format('M j') }} – {{ $claim->period_end?->format('M j, Y') }}</p>
                                 <span>{{ $claim->requested_minor === null ? 'Amount not yet set' : Money::format($claim->requested_minor, $claim->subscription->currency).' requested' }}</span>
                             </div>
+                            <a class="button button-quiet" href="{{ route('claims.show', $claim) }}">Open</a>
                         </article>
                     @endforeach
                 </div>

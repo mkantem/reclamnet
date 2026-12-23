@@ -57,8 +57,24 @@
                                 <span>Outages</span>
                             </a>
                         </li>
+                        <li>
+                            <a class="nav-link" href="{{ route('claims.index') }}" @if (request()->routeIs('claims.*')) aria-current="page" @endif>
+                                <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10H4V3Zm7 1.5V8h3.5L11 4.5ZM7 11h6v1.5H7V11Zm0 3h4v1.5H7V14Z" /></svg>
+                                <span>Claims</span>
+                            </a>
+                        </li>
                     </ul>
                 </nav>
+
+                @auth
+                    <div class="sidebar-account">
+                        <span class="sidebar-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button class="button button-quiet sidebar-logout" type="submit">Log out</button>
+                        </form>
+                    </div>
+                @endauth
 
                 <button
                     class="theme-toggle"
