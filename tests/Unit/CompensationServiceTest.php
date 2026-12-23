@@ -126,19 +126,45 @@ it('applies the per-incident deductible before clipping an outage to the billing
     expect($result->eligibleMinutes)->toBe(120);
 });
 
-it('rejects an excluded outage classification', function () {
+it('rejects an excluded outage classification', function (string $classification, string $exclusion) {
     [$start, $end] = julyPeriod();
     $result = app(CompensationService::class)->calculate(
-        outage('2026-07-05 00:00:00 UTC', '2026-07-06 00:00:00 UTC', 'planned_maintenance'),
+        outage('2026-07-05 00:00:00 UTC', '2026-07-06 00:00:00 UTC', $classification),
         null,
-        subscriptionWithPolicy(compensationPolicy(['excluded_classifications' => ['planned_maintenance']])),
+        subscriptionWithPolicy(compensationPolicy(['excluded_classifications' => [$exclusion]])),
         $start,
         $end,
     );
 
     expect($result->eligible)->toBeFalse()
         ->and($result->reason)->toBe('excluded_classification');
-});
+})->with([
+    'stable cause' => ['planned_maintenance', 'planned_maintenance'],
+    'legacy exclusion' => ['provider_network', 'network'],
+    'legacy outage cause' => ['network', 'provider_network'],
+    'known cause with uppercase' => ['Network', 'provider_network'],
+    'known exclusion with spaces' => ['provider_network', ' network '],
+    'stable cause and exclusion with uppercase and spaces' => [' Non_Payment ', 'NON_PAYMENT'],
+    'exact historical cause' => ['Splice failure', 'Splice failure'],
+]);
+
+it('keeps distinct or missing outage classifications eligible', function (?string $classification, array $exclusions) {
+    [$start, $end] = julyPeriod();
+    $result = app(CompensationService::class)->calculate(
+        outage('2026-07-05 00:00:00 UTC', '2026-07-06 00:00:00 UTC', $classification),
+        null,
+        subscriptionWithPolicy(compensationPolicy(['excluded_classifications' => $exclusions])),
+        $start,
+        $end,
+    );
+
+    expect($result->eligible)->toBeTrue();
+})->with([
+    'distinct historical cause' => ['splice failure', ['Splice failure', 'unknown', 'other']],
+    'historical cause with spaces' => [' Splice failure ', ['Splice failure', 'unknown', 'other']],
+    'distinct stable cause' => ['customer_equipment', ['network', 'provider_network', 'planned_maintenance']],
+    'missing cause' => [null, ['unknown', '', 'other']],
+]);
 
 it('starts eligibility at the first report when policy requires it', function () {
     [$start, $end] = julyPeriod();

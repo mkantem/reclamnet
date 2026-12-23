@@ -130,15 +130,91 @@ it('defaults a new outage classification to unknown', function () {
         ->assertSet('classification', 'unknown');
 });
 
-it('rejects unsupported classifications', function () {
+it('rejects unsupported classifications on new outages', function (string $classification) {
     $subscription = outageSubscription();
 
     Livewire::test(OutageForm::class)
         ->set('subscriptionId', $subscription->id)
         ->set('startedAt', '2026-07-03T08:00')
-        ->set('classification', 'network')
+        ->set('classification', $classification)
         ->call('save')
         ->assertHasErrors(['classification']);
+})->with(['network', ' Network ', 'Provider_Network', 'Splice failure']);
+
+it('preserves the stored historical cause when editing outage notes', function (string $classification) {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-07-03 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+        'classification' => $classification,
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->assertSet('classification', $classification)
+        ->set('notes', 'Updated outage notes.')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('outages.show', $outage));
+
+    expect($outage->fresh())
+        ->classification->toBe($classification)
+        ->notes->toBe('Updated outage notes.');
+})->with(['Splice failure', ' Splice failure ', '0']);
+
+it('displays the stored historical cause in the edit selector', function () {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-07-03 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+        'classification' => 'Splice failure',
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->assertSeeHtml('<option value="Splice failure">');
+});
+
+it('normalizes a known legacy outage cause on edit', function (string $stored, string $expected) {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-07-03 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+        'classification' => $stored,
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->assertSet('classification', $expected)
+        ->set('notes', 'Updated outage notes.')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($outage->fresh()->classification)->toBe($expected);
+})->with([
+    'legacy alias' => ['network', 'provider_network'],
+    'legacy alias with uppercase' => ['Network', 'provider_network'],
+    'legacy alias with spaces' => [' network ', 'provider_network'],
+    'stable cause with uppercase and spaces' => [' Customer_Equipment ', 'customer_equipment'],
+]);
+
+it('rejects a different historical cause on edit and accepts a stable cause', function () {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-07-03 08:00',
+        'status' => 'open',
+        'source' => 'manual',
+        'classification' => 'Splice failure',
+    ]);
+
+    $form = Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->set('classification', 'Fibre cut')
+        ->call('save')
+        ->assertHasErrors(['classification']);
+
+    expect($outage->fresh()->classification)->toBe('Splice failure');
+
+    $form->set('classification', 'other')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($outage->fresh()->classification)->toBe('other');
 });
 
 it('accepts report and restoration timestamps equal to their boundaries', function () {
@@ -250,13 +326,59 @@ it('marks an open outage as manually restored', function () {
     ]);
 
     Livewire::test(Show::class, ['outage' => $outage])
-        ->set('restoredAt', '2026-01-10 12:00')
+        ->set('restoredAt', '2026-01-10T12:00')
         ->call('restore')
         ->assertHasNoErrors();
 
     expect($outage->fresh())
         ->status->toBe('restored')
         ->restored_at->format('Y-m-d H:i')->toBe('2026-01-10 12:00');
+});
+
+it('rejects restoration before the recorded report from the detail page', function () {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-01-10 08:00',
+        'reported_at' => '2026-01-10 10:00',
+        'status' => 'open',
+        'source' => 'manual',
+    ]);
+
+    Livewire::test(Show::class, ['outage' => $outage])
+        ->set('restoredAt', '2026-01-10T09:00')
+        ->call('restore')
+        ->assertHasErrors(['restoredAt'])
+        ->assertSee('Restoration must be at or after the provider report.');
+
+    expect($outage->fresh()->restored_at)->toBeNull();
+});
+
+it('shows the provider report in the outage summary and chronological timeline', function () {
+    $outage = outageSubscription()->outages()->create([
+        'started_at' => '2026-01-10 08:00',
+        'reported_at' => '2026-01-10 10:00',
+        'restored_at' => '2026-01-10 12:00',
+        'status' => 'restored',
+        'source' => 'manual',
+    ]);
+    $outage->contacts()->create([
+        'occurred_at' => '2026-01-10 09:00',
+        'channel' => 'telephone',
+        'contacted' => true,
+    ]);
+
+    $this->get(route('outages.show', $outage))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Outage summary',
+            'First reported to provider',
+            '2026-01-10 10:00',
+            'Audit timeline',
+            'Outage started',
+            'Customer-service contact',
+            '2026-01-10 10:00',
+            'First reported to provider',
+            'Service restored',
+        ]);
 });
 
 it('adds customer-service contacts and ticket numbers to an outage timeline', function () {
@@ -268,12 +390,13 @@ it('adds customer-service contacts and ticket numbers to an outage timeline', fu
     ]);
 
     Livewire::test(Show::class, ['outage' => $outage])
-        ->set('contactOccurredAt', '2026-01-10 09:00')
+        ->set('contactOccurredAt', '2026-01-10T09:00')
         ->set('contactChannel', 'telephone')
         ->set('ticketReference', 'TICKET-42')
         ->set('contactSummary', 'Provider confirmed a local outage.')
         ->call('addContact')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertDontSee('First reported to provider');
 
     expect(Contact::query()->first())
         ->ticket_reference->toBe('TICKET-42')
@@ -298,7 +421,7 @@ it('stores uploaded evidence metadata and renders the audit events chronological
 
     Livewire::test(Show::class, ['outage' => $outage])
         ->set('evidenceFile', UploadedFile::fake()->create('router.png', 10, 'image/png'))
-        ->set('evidenceCapturedAt', '2026-01-10 10:00')
+        ->set('evidenceCapturedAt', '2026-01-10T10:00')
         ->set('evidenceNote', 'Status light was red.')
         ->call('addEvidence')
         ->assertHasNoErrors()

@@ -40,7 +40,10 @@ final class CompensationService
             return $this->ineligible('invalid_outage_duration', $outageMinutes);
         }
 
-        if ($outage->classification !== null && in_array($outage->classification, $policy->excludedClassifications, true)) {
+        $classification = Outage::normalizeClassification($outage->classification);
+        $excludedClassifications = array_map(Outage::normalizeClassification(...), $policy->excludedClassifications);
+
+        if ($classification !== null && in_array($classification, $excludedClassifications, true)) {
             return $this->ineligible('excluded_classification', $outageMinutes);
         }
 

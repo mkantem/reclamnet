@@ -65,7 +65,7 @@ test('compact interface remains usable across the responsive route matrix', func
     };
 
     $routes = [
-        'Home' => ['/', 'Connection record', false],
+        'Home' => ['/', 'Dashboard', true],
         'Providers index' => ['/providers', 'Providers', true],
         'Providers create' => ['/providers/create', 'Add provider', true],
         'Subscriptions index' => ['/subscriptions', 'Subscriptions', true],
@@ -77,7 +77,7 @@ test('compact interface remains usable across the responsive route matrix', func
 
     try {
         $this->browse(function (Browser $browser) use ($routes, $setViewport, $longNameProvider, $subscription, $submittedOutageNotes, &$createdOutageId) {
-            foreach ([375, 1280] as $width) {
+            foreach ([320, 375, 768, 1024, 1280] as $width) {
                 $setViewport($browser, $width);
 
                 foreach ($routes as $routeName => [$path, $heading, $usesLivewire]) {
@@ -86,6 +86,12 @@ test('compact interface remains usable across the responsive route matrix', func
                         ->waitFor('main.main-content')
                         ->waitFor('nav[aria-label="Main navigation"]')
                         ->assertSeeIn('main.main-content', $heading);
+
+                    if ($routeName === 'Home') {
+                        $browser->assertSeeIn('main.main-content', 'Service interruption in progress');
+                        expect($browser->script('return document.querySelectorAll("aside.sidebar").length;')[0])
+                            ->toBe(1);
+                    }
 
                     if ($usesLivewire) {
                         $browser->waitUntil('window.Livewire !== undefined');
@@ -104,8 +110,11 @@ test('compact interface remains usable across the responsive route matrix', func
                         const main = document.querySelector('main.main-content');
                         const nav = document.querySelector('nav[aria-label="Main navigation"]');
                         const navRect = nav.getBoundingClientRect();
-                        const tappableControls = [...document.querySelectorAll('button, a.button, .nav-link')]
+                        const tappableControls = [...document.querySelectorAll('button, a.button, .nav-link, .dashboard-page a[href]')]
                             .filter(visible);
+                        const dashboardPanels = [...document.querySelectorAll('.dashboard-content-grid > section')];
+                        const panelsStacked = dashboardPanels.length === 2
+                            && dashboardPanels[1].getBoundingClientRect().top >= dashboardPanels[0].getBoundingClientRect().bottom;
                         const formControls = [...document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), select, textarea')]
                             .filter(visible);
                         const choiceLabels = [...document.querySelectorAll('input[type="checkbox"], input[type="radio"]')]
@@ -118,6 +127,7 @@ test('compact interface remains usable across the responsive route matrix', func
                             documentWidth: document.documentElement.scrollWidth,
                             bodyWidth: document.body.scrollWidth,
                             mainPresent: visible(main) && main.textContent.trim().length > 0,
+                            panelsStacked,
                             navReachable: visible(nav)
                                 && navRect.left >= -0.5
                                 && navRect.right <= window.innerWidth + 0.5
@@ -144,6 +154,10 @@ test('compact interface remains usable across the responsive route matrix', func
                         ->and($metrics['mainPresent'], "$routeName main content at {$width}px")->toBeTrue()
                         ->and($metrics['navReachable'], "$routeName navigation at {$width}px")->toBeTrue()
                         ->and($metrics['minimumTapHeight'], "$routeName tap height at {$width}px")->toBeGreaterThanOrEqual(39.5);
+
+                    if ($routeName === 'Home') {
+                        expect($metrics['panelsStacked'], "Dashboard panels stacked at {$width}px")->toBe($width < 1120);
+                    }
 
                     if ($metrics['minimumControlHeight'] !== null) {
                         expect($metrics['minimumControlHeight'], "$routeName control height at {$width}px")
@@ -238,6 +252,33 @@ test('compact interface remains usable across the responsive route matrix', func
             $savedPath = $browser->script('return window.location.pathname;')[0];
             expect($savedPath)->toMatch('#^/outages/\\d+$#');
             $createdOutageId = (int) basename($savedPath);
+
+            $setViewport($browser, 1280);
+            $browser->visit('/')
+                ->waitUntil('document.readyState === "complete"')
+                ->waitFor('[data-theme-toggle]');
+
+            $browser->script('localStorage.removeItem("theme"); document.documentElement.dataset.theme = "light";');
+            $browser->refresh()
+                ->waitUntil('document.readyState === "complete"')
+                ->waitFor('[data-theme-toggle]');
+
+            $browser->click('[data-theme-toggle]');
+
+            expect($browser->script('return [document.documentElement.dataset.theme, localStorage.getItem("theme"), document.querySelector("[data-theme-toggle]").getAttribute("aria-checked")];')[0])
+                ->toBe(['dark', 'dark', 'true']);
+
+            $browser->visit('/providers')
+                ->waitUntil('document.readyState === "complete"')
+                ->waitFor('[data-theme-toggle]');
+
+            expect($browser->script('return [document.documentElement.dataset.theme, document.querySelector("[data-theme-toggle]").getAttribute("aria-checked")];')[0])
+                ->toBe(['dark', 'true']);
+
+            $browser->click('[data-theme-toggle]');
+
+            expect($browser->script('return [document.documentElement.dataset.theme, localStorage.getItem("theme"), document.querySelector("[data-theme-toggle]").getAttribute("aria-checked")];')[0])
+                ->toBe(['light', 'light', 'false']);
         });
 
         $submittedOutage = Outage::query()->findOrFail($createdOutageId);

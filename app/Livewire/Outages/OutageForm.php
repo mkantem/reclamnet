@@ -24,18 +24,22 @@ class OutageForm extends Component
 
     public string $notes = '';
 
+    private ?Outage $scopedOutage = null;
+
     public function mount(?Outage $outage = null): void
     {
         if (! $outage?->exists) {
             return;
         }
 
-        $this->outage = app(CurrentHousehold::class)->outage($outage->id);
+        $outage = app(CurrentHousehold::class)->outage($outage->id);
+        $this->outage = $this->scopedOutage = $outage;
         $this->subscriptionId = (string) $outage->subscription_id;
         $this->startedAt = $outage->started_at->format('Y-m-d\TH:i');
         $this->reportedAt = $outage->reported_at?->format('Y-m-d\TH:i') ?? '';
         $this->restoredAt = $outage->restored_at?->format('Y-m-d\TH:i') ?? '';
-        $this->classification = $outage->classification ?: 'unknown';
+        $classification = Outage::normalizeClassification($outage->classification) ?? '';
+        $this->classification = trim($classification) === '' ? 'unknown' : $classification;
         $this->notes = $outage->notes ?? '';
     }
 
@@ -44,9 +48,7 @@ class OutageForm extends Component
         $currentHousehold = app(CurrentHousehold::class);
         $data = $this->validate();
 
-        $outage = $this->outage?->exists
-            ? $currentHousehold->outage($this->outage->id)
-            : new Outage;
+        $outage = $this->currentOutage() ?? new Outage;
         $subscription = $currentHousehold->subscription((int) $data['subscriptionId']);
 
         $outage->fill([
@@ -56,7 +58,7 @@ class OutageForm extends Component
             'restored_at' => $data['restoredAt'] ?: null,
             'status' => $data['restoredAt'] === '' ? 'open' : 'restored',
             'source' => 'manual',
-            'classification' => $data['classification'] ?: null,
+            'classification' => Outage::normalizeClassification($data['classification']),
             'notes' => $data['notes'] ?: null,
         ])->save();
 
@@ -65,12 +67,19 @@ class OutageForm extends Component
 
     public function render(): View
     {
+        $classificationOptions = Outage::CLASSIFICATIONS;
+        $classification = Outage::normalizeClassification($this->currentOutage()?->classification) ?? '';
+
+        if (trim($classification) !== '' && ! array_key_exists($classification, $classificationOptions)) {
+            $classificationOptions[$classification] = $classification.' (historical cause)';
+        }
+
         return view('livewire.outages.outage-form', [
             'subscriptions' => app(CurrentHousehold::class)->subscriptions()
                 ->with('provider')
                 ->orderBy('name')
                 ->get(),
-            'classificationOptions' => Outage::CLASSIFICATIONS,
+            'classificationOptions' => $classificationOptions,
         ])->layout('components.layouts.app');
     }
 
@@ -91,7 +100,13 @@ class OutageForm extends Component
                 'after_or_equal:startedAt',
                 Rule::when($this->reportedAt !== '', 'after_or_equal:reportedAt'),
             ],
-            'classification' => ['required', Rule::in(array_keys(Outage::CLASSIFICATIONS))],
+            'classification' => [
+                'required',
+                Rule::when(
+                    $this->classification !== $this->currentOutage()?->classification,
+                    [Rule::in(array_keys(Outage::CLASSIFICATIONS))],
+                ),
+            ],
             'notes' => ['nullable', 'string'],
         ];
     }
@@ -104,5 +119,14 @@ class OutageForm extends Component
             'reportedAt' => 'first reported to provider',
             'restoredAt' => 'service restored',
         ];
+    }
+
+    private function currentOutage(): ?Outage
+    {
+        if (! $this->outage?->exists) {
+            return null;
+        }
+
+        return $this->scopedOutage ??= app(CurrentHousehold::class)->outage($this->outage->id);
     }
 }

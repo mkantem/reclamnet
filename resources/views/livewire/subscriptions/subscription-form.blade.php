@@ -30,7 +30,7 @@
                     @error('monthlyPriceMinor') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Currency <input wire:model="currency" type="text" maxlength="3"></label>
+                    <label>Currency <input wire:model="currency" type="text"></label>
                     @error('currency') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">

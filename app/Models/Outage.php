@@ -30,6 +30,21 @@ class Outage extends Model
         ];
     }
 
+    public static function normalizeClassification(?string $classification): ?string
+    {
+        if ($classification === null) {
+            return null;
+        }
+
+        $code = strtolower(trim($classification, " \t\n\r\f\v"));
+
+        if ($code === 'network') {
+            return 'provider_network';
+        }
+
+        return isset(self::CLASSIFICATIONS[$code]) ? $code : $classification;
+    }
+
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);

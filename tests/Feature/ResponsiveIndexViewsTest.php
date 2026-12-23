@@ -7,9 +7,18 @@ uses(RefreshDatabase::class);
 
 it('shows lightweight dashboard actions', function () {
     $this->get(route('home'))
-        ->assertSee('Add provider')
-        ->assertSee('Add subscription')
-        ->assertSee('Record outage');
+        ->assertSee('Add your first provider')
+        ->assertSee('Three steps to a complete record');
+});
+
+it('keeps the dashboard responsive without a UI framework', function () {
+    $css = file_get_contents(resource_path('css/app.css'));
+
+    expect($css)
+        ->toMatch('/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s')
+        ->toContain('@media (min-width: 30rem)')
+        ->toContain('grid-template-columns: repeat(4, minmax(0, 1fr));')
+        ->toMatch('/\.dashboard-content-grid\s*\{[^}]*min-width:\s*0;/s');
 });
 
 it('uses the shared card grid on provider index', function () {

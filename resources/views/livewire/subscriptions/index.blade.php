@@ -15,7 +15,7 @@
                     <dt>Provider</dt>
                     <dd>{{ $subscription->provider->name }}</dd>
                     <dt>Monthly price</dt>
-                    <dd>{{ $subscription->monthly_price_minor }} {{ $subscription->currency }}</dd>
+                    <dd>{{ \App\Support\Money::format($subscription->getRawOriginal('monthly_price_minor'), $subscription->currency) }}</dd>
                 </dl>
                 <p>
                     <a class="button button-secondary" href="{{ route('subscriptions.edit', $subscription) }}">Edit {{ $subscription->name }}</a>

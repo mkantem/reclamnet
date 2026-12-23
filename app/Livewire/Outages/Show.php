@@ -40,25 +40,32 @@ class Show extends Component
     public function mount(Outage $outage): void
     {
         $this->outage = app(CurrentHousehold::class)->outage($outage->id);
-        $this->restoredAt = $this->outage->restored_at?->format('Y-m-d H:i') ?? '';
+        $this->restoredAt = $this->outage->restored_at?->format('Y-m-d\TH:i') ?? '';
     }
 
     public function restore(): void
     {
         $data = $this->validate([
-            'restoredAt' => ['required', 'date_format:Y-m-d H:i'],
+            'restoredAt' => ['required', 'date_format:Y-m-d\TH:i'],
         ]);
 
         $outage = $this->currentOutage();
+        $restoredAt = Carbon::parse($data['restoredAt']);
 
-        if (Carbon::parse($data['restoredAt'])->lt($outage->started_at)) {
+        if ($restoredAt->lt($outage->started_at)) {
             throw ValidationException::withMessages([
                 'restoredAt' => 'Restoration must be after the outage start.',
             ]);
         }
 
+        if ($outage->reported_at && $restoredAt->lt($outage->reported_at)) {
+            throw ValidationException::withMessages([
+                'restoredAt' => 'Restoration must be at or after the provider report.',
+            ]);
+        }
+
         $outage->update([
-            'restored_at' => $data['restoredAt'],
+            'restored_at' => $restoredAt,
             'status' => 'restored',
         ]);
     }
@@ -66,7 +73,7 @@ class Show extends Component
     public function addContact(): void
     {
         $data = $this->validate([
-            'contactOccurredAt' => ['required', 'date_format:Y-m-d H:i'],
+            'contactOccurredAt' => ['required', 'date_format:Y-m-d\TH:i'],
             'contactChannel' => ['required', 'string', 'max:255'],
             'contacted' => ['boolean'],
             'ticketReference' => ['nullable', 'string', 'max:255'],
@@ -90,7 +97,7 @@ class Show extends Component
     {
         $data = $this->validate([
             'evidenceFile' => ['required', 'file', 'max:10240'],
-            'evidenceCapturedAt' => ['nullable', 'date_format:Y-m-d H:i'],
+            'evidenceCapturedAt' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'evidenceNote' => ['nullable', 'string'],
         ]);
 
@@ -123,6 +130,14 @@ class Show extends Component
             'label' => 'Outage started',
             'detail' => $outage->notes ?? '',
         ]];
+
+        if ($outage->reported_at !== null) {
+            $events[] = [
+                'occurred_at' => $outage->reported_at,
+                'label' => 'First reported to provider',
+                'detail' => '',
+            ];
+        }
 
         foreach ($outage->contacts as $contact) {
             $events[] = [

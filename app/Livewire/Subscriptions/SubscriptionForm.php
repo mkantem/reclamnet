@@ -4,6 +4,11 @@ namespace App\Livewire\Subscriptions;
 
 use App\Models\Provider;
 use App\Models\Subscription;
+use App\Services\CurrentHousehold;
+use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -39,7 +44,7 @@ class SubscriptionForm extends Component
             return;
         }
 
-        $this->subscription = $subscription;
+        $this->subscription = $subscription = app(CurrentHousehold::class)->subscription($subscription->id);
         $this->providerId = (string) $subscription->provider_id;
         $this->name = $subscription->name;
         $this->accountReference = $subscription->account_reference;
@@ -56,22 +61,44 @@ class SubscriptionForm extends Component
     public function save(): void
     {
         $data = $this->validate();
-        $provider = Provider::findOrFail($data['providerId']);
+        $provider = $this->providers()->find($data['providerId']);
 
-        ($this->subscription ?? new Subscription)->fill([
-            'household_id' => $provider->household_id,
-            'provider_id' => $provider->id,
-            'name' => $data['name'],
-            'account_reference' => $data['accountReference'],
-            'monthly_price_minor' => (int) $data['monthlyPriceMinor'],
-            'currency' => strtoupper($data['currency']),
-            'billing_cycle' => $data['billingCycle'],
-            'billing_anchor_day' => (int) $data['billingAnchorDay'],
-            'time_zone' => $data['timeZone'],
-            'active' => $data['active'],
-            'monitor_url' => $data['monitorUrl'] ?: null,
-            'monitor_enabled' => $data['monitorEnabled'],
-        ])->save();
+        if ($provider === null) {
+            throw ValidationException::withMessages(['providerId' => 'Select a provider for this household.']);
+        }
+
+        DB::transaction(function () use ($data, $provider): void {
+            $subscription = $this->subscription
+                ? app(CurrentHousehold::class)->subscriptions()->lockForUpdate()->findOrFail($this->subscription->id)
+                : new Subscription;
+
+            $currency = Money::normalizeCurrency($data['currency']);
+            $supportedCurrency = Money::supportsCurrency($currency);
+            $currencyChanged = ! $subscription->exists || $currency !== Money::normalizeCurrency($subscription->currency);
+
+            if ($currencyChanged && ! $supportedCurrency) {
+                throw ValidationException::withMessages(['currency' => 'Enter a supported ISO 4217 currency code.']);
+            }
+
+            if ($currencyChanged && $subscription->exists && $subscription->claims()->lockForUpdate()->first(['id']) !== null) {
+                throw ValidationException::withMessages(['currency' => 'The currency cannot change once claims exist.']);
+            }
+
+            $subscription->fill([
+                'household_id' => $provider->household_id,
+                'provider_id' => $provider->id,
+                'name' => $data['name'],
+                'account_reference' => $data['accountReference'],
+                'monthly_price_minor' => (int) $data['monthlyPriceMinor'],
+                'currency' => $supportedCurrency ? $currency : $subscription->currency,
+                'billing_cycle' => $data['billingCycle'],
+                'billing_anchor_day' => (int) $data['billingAnchorDay'],
+                'time_zone' => $data['timeZone'],
+                'active' => $data['active'],
+                'monitor_url' => $data['monitorUrl'] ?: null,
+                'monitor_enabled' => $data['monitorEnabled'],
+            ])->save();
+        });
 
         $this->redirectRoute('subscriptions.index', navigate: true);
     }
@@ -79,19 +106,25 @@ class SubscriptionForm extends Component
     public function render(): View
     {
         return view('livewire.subscriptions.subscription-form', [
-            'providers' => Provider::query()->orderBy('name')->get(),
+            'providers' => $this->providers()->orderBy('name')->get(),
         ])->layout('components.layouts.app');
+    }
+
+    /** @return Builder<Provider> */
+    private function providers(): Builder
+    {
+        return Provider::query()->where('household_id', app(CurrentHousehold::class)->idOrNull());
     }
 
     /** @return array<string, mixed> */
     protected function rules(): array
     {
         return [
-            'providerId' => ['required', 'integer', 'exists:providers,id'],
+            'providerId' => ['required', 'integer'],
             'name' => ['required', 'string', 'max:255'],
             'accountReference' => ['required', 'string', 'max:255'],
             'monthlyPriceMinor' => ['required', 'integer', 'min:0'],
-            'currency' => ['required', 'string', 'size:3'],
+            'currency' => ['present', 'string'],
             'billingCycle' => ['required', 'string', 'max:255'],
             'billingAnchorDay' => ['required', 'integer', 'between:1,31'],
             'timeZone' => ['required', 'timezone'],

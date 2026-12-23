@@ -12,13 +12,12 @@ class CurrentHousehold
 {
     public function id(): int
     {
-        $id = Household::query()->orderBy('id')->value('id');
+        return $this->idOrNull() ?? throw new NotFoundHttpException;
+    }
 
-        if ($id === null) {
-            throw new NotFoundHttpException;
-        }
-
-        return $id;
+    public function idOrNull(): ?int
+    {
+        return Household::query()->orderBy('id')->value('id');
     }
 
     /** @return Builder<Subscription> */

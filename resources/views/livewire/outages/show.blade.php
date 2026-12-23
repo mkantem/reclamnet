@@ -14,6 +14,10 @@
             <dd>{{ $outage->subscription->provider->name }}</dd>
             <dt>Started</dt>
             <dd>{{ $outage->started_at->format('Y-m-d H:i') }}</dd>
+            @if ($outage->reported_at !== null)
+                <dt>First reported to provider</dt>
+                <dd>{{ $outage->reported_at->format('Y-m-d H:i') }}</dd>
+            @endif
             <dt>Status</dt>
             <dd><span class="badge">{{ ucfirst($outage->status) }}</span></dd>
         </dl>
