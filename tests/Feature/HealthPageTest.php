@@ -131,7 +131,7 @@ it('counts new incidents and clips restored downtime to the last 30 days', funct
 
     $this->get(route('home'))
         ->assertOk()
-        ->assertSeeInOrder(['Outages in 30 days', '<dd>1</dd>', 'Downtime in 30 days', '<dd>24 <small>hrs</small></dd>'], false);
+        ->assertSeeInOrder(['Outages in 30 days', '<dd>1</dd>', 'Downtime in 30 days', '<dd>1 <small>day</small></dd>'], false);
 });
 
 it('sums pending and partially approved claims by normalized currency without rounding', function () {
@@ -222,7 +222,7 @@ it('shows only dashboard records whose subscription and provider belong to the c
         ->assertOk()
         ->assertSee('All services operational')
         ->assertSee('No claims recorded')
-        ->assertSeeInOrder(['Outages in 30 days', '<dd>0</dd>', 'Downtime in 30 days', '<dd>0 <small>hrs</small></dd>'], false)
+        ->assertSeeInOrder(['Outages in 30 days', '<dd>0</dd>', 'Downtime in 30 days', '<dd>0 <small>days</small></dd>'], false)
         ->assertDontSee('Other household provider')
         ->assertDontSee('Other household service')
         ->assertDontSee('Mismatched service');

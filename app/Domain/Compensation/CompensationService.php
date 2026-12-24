@@ -77,11 +77,67 @@ final class CompensationService
 
         $unitMinutes = $policy->creditUnit === 'hour' ? 60 : 1440;
         $billableUnits = $this->billableUnits($eligibleMinutes, $unitMinutes, $policy->rounding);
-        $credit = $policy->creditMethod === 'proportional_monthly'
-            ? intdiv($subscription->monthly_price_minor * $eligibleMinutes, $this->minutesBetween($periodStart, $periodEnd))
-            : $this->fixedUnitCredit($eligibleMinutes, $unitMinutes, $policy);
+        $credit = $this->creditForMinutes(
+            $eligibleMinutes,
+            $unitMinutes,
+            $this->minutesBetween($periodStart, $periodEnd),
+            $subscription->monthly_price_minor,
+            $policy,
+        );
 
         return new CompensationResult(true, null, $outageMinutes, $eligibleMinutes, $billableUnits, $credit);
+    }
+
+    /**
+     * Calculates cumulative period credit from all eligible results in one billing period,
+     * applying the policy's unit, rounding, threshold, and period cap to the combined eligible minutes.
+     *
+     * @param  Collection<int, CompensationResult>  $results
+     * @return array{eligible_minutes: int, billable_units: int|float, credit_minor: int}
+     */
+    public function calculatePeriodCredit(
+        Collection $results,
+        Subscription $subscription,
+        CarbonImmutable $periodStart,
+        CarbonImmutable $periodEnd,
+    ): array {
+        if ($periodEnd->lessThanOrEqualTo($periodStart)) {
+            throw new InvalidArgumentException('The billing period must have a positive duration.');
+        }
+
+        $policy = $subscription->provider->policyDefinition();
+        $totalEligibleMinutes = (int) $results
+            ->filter(fn (mixed $result): bool => $result instanceof CompensationResult && $result->eligible)
+            ->sum(fn (CompensationResult $result): int => $result->eligibleMinutes);
+
+        if ($totalEligibleMinutes <= 0 || $totalEligibleMinutes < $policy->compensationThresholdMinutes) {
+            return [
+                'eligible_minutes' => $totalEligibleMinutes,
+                'billable_units' => 0,
+                'credit_minor' => 0,
+            ];
+        }
+
+        $unitMinutes = $policy->creditUnit === 'hour' ? 60 : 1440;
+        $periodMinutes = $this->minutesBetween($periodStart, $periodEnd);
+        $billableUnits = $this->billableUnits($totalEligibleMinutes, $unitMinutes, $policy->rounding);
+        $credit = $this->creditForMinutes(
+            $totalEligibleMinutes,
+            $unitMinutes,
+            $periodMinutes,
+            $subscription->monthly_price_minor,
+            $policy,
+        );
+
+        if ($policy->maximumCreditPerPeriodMinor !== null) {
+            $credit = min($credit, $policy->maximumCreditPerPeriodMinor);
+        }
+
+        return [
+            'eligible_minutes' => $totalEligibleMinutes,
+            'billable_units' => $billableUnits,
+            'credit_minor' => $credit,
+        ];
     }
 
     /**
@@ -114,6 +170,27 @@ final class CompensationService
             ->sum(fn (CompensationResult $result): int => $result->eligibleMinutes);
 
         return $minutes >= $policy->compensationThresholdMinutes ? $minutes : 0;
+    }
+
+    private function creditForMinutes(
+        int $eligibleMinutes,
+        int $unitMinutes,
+        int $periodMinutes,
+        int $monthlyPriceMinor,
+        ProviderPolicy $policy,
+    ): int {
+        if ($policy->creditMethod === 'fixed_per_unit') {
+            return $this->fixedUnitCredit($eligibleMinutes, $unitMinutes, $policy);
+        }
+
+        if ($policy->rounding === 'exact') {
+            return min($monthlyPriceMinor, intdiv($monthlyPriceMinor * $eligibleMinutes, $periodMinutes));
+        }
+
+        $billableUnits = (int) $this->billableUnits($eligibleMinutes, $unitMinutes, $policy->rounding);
+        $roundedMinutes = $billableUnits * $unitMinutes;
+
+        return min($monthlyPriceMinor, intdiv($monthlyPriceMinor * $roundedMinutes, $periodMinutes));
     }
 
     private function fixedUnitCredit(int $eligibleMinutes, int $unitMinutes, ProviderPolicy $policy): int

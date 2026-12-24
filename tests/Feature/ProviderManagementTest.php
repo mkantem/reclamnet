@@ -33,6 +33,13 @@ function validPolicy(): array
     ];
 }
 
+it('defaults new provider policies to full-day floor compensation', function () {
+    Livewire::test(ProviderForm::class)
+        ->assertSet('policy.credit_unit', 'day')
+        ->assertSet('policy.rounding', 'floor')
+        ->assertSet('policy.credit_method', 'proportional_monthly');
+});
+
 it('saves a provider with its policy configuration', function () {
     Livewire::test(ProviderForm::class)
         ->set('name', 'TestNet')

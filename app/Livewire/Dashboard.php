@@ -77,6 +77,8 @@ class Dashboard extends Component
             'pendingClaims' => $pendingClaims,
             'stats' => [
                 'outages_30d' => $outageCount,
+                'total_outage_minutes_30d' => $totalMinutes,
+                'total_outage_days_30d' => intdiv($totalMinutes, 1440),
                 'total_outage_hours_30d' => round($totalMinutes / 60, 1),
                 'claim_amounts' => $claimAmounts,
                 'active_subscriptions' => $subscriptions->count(),

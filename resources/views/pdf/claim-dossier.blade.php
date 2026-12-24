@@ -1,5 +1,6 @@
 @use(App\Models\Claim)
 @use(App\Models\Outage)
+@use(App\Support\Duration)
 @use(App\Support\Money)
 <!DOCTYPE html>
 <html lang="en">
@@ -121,6 +122,12 @@
                 color: #0f172a;
                 font-weight: bold;
                 font-size: 9px;
+            }
+
+            .data-table tfoot td {
+                background: #f8fafc;
+                color: #0f172a;
+                font-weight: bold;
             }
 
             .num {
@@ -245,15 +252,19 @@
                 </td>
                 <td>
                     <div class="kpi-title">Total Recorded Downtime</div>
-                    <div class="kpi-value">{{ round($summary['total_recorded_minutes'] / 60, 1) }} hrs</div>
-                    <div class="muted">{{ round($summary['total_recorded_minutes'] / 1440, 2) }} days ({{ $summary['coverage_percent'] }}% of period)</div>
+                    <div class="kpi-value">{{ $summary['full_recorded_days'] }} {{ $summary['full_recorded_days'] === 1 ? 'full day' : 'full days' }}</div>
+                    <div class="muted">{{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['coverage_percent'] }}% of period)</div>
                 </td>
                 <td>
                     <div class="kpi-title">Requested Bill Deduction</div>
                     <div class="kpi-value">
                         {{ $claim->requested_minor === null ? Money::format($summary['calculated_deduction_minor'], $currency) : Money::format($claim->requested_minor, $currency) }}
                     </div>
-                    <div class="muted">Policy calculation: {{ Money::format($summary['calculated_deduction_minor'], $currency) }}</div>
+                    <div class="muted">
+                        Policy ({{ ucfirst($summary['credit_unit']) }} {{ ucfirst($summary['rounding']) }}):
+                        {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }} =
+                        {{ Money::format($summary['calculated_deduction_minor'], $currency) }}
+                    </div>
                 </td>
                 <td>
                     <div class="kpi-title">Supporting Records</div>
@@ -266,8 +277,8 @@
         @if ($summary['meets_full_month_threshold'])
             <div class="banner">
                 <strong>Full-Month / 30-Day Threshold Reached:</strong>
-                Recorded downtime covers {{ round($summary['total_recorded_minutes'] / 1440, 2) }} days ({{ $summary['coverage_percent'] }}% of the claimed period).
-                Full monthly fee deduction of <strong>{{ Money::format($subscription->monthly_price_minor, $currency) }}</strong> is requested.
+                Recorded downtime covers {{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['full_recorded_days'] }} full days · {{ $summary['coverage_percent'] }}% of the claimed period).
+                Full monthly fee deduction of <strong>{{ Money::format($subscription->monthly_price_minor, $currency) }}</strong> is eligible once outages are restored.
             </div>
         @endif
 
@@ -298,8 +309,8 @@
                             <td>{{ $outage->started_at->format('Y-m-d H:i') }}</td>
                             <td>{{ $outage->reported_at ? $outage->reported_at->format('Y-m-d H:i') : '—' }}</td>
                             <td>{{ $outage->restored_at ? $outage->restored_at->format('Y-m-d H:i') : 'Ongoing' }}</td>
-                            <td class="num">{{ round($entry['recorded_minutes'] / 60, 1) }} h</td>
-                            <td class="num">{{ round($entry['result']->eligibleMinutes / 60, 1) }} h</td>
+                            <td class="num">{{ Duration::formatDays($entry['recorded_minutes']) }}</td>
+                            <td class="num">{{ Duration::formatDays($entry['result']->eligibleMinutes) }}</td>
                             <td>
                                 <strong>{{ Outage::CLASSIFICATIONS[$classification] ?? ($outage->classification ?: 'Not classified') }}</strong><br>
                                 <span class="badge {{ $entry['result']->eligible ? 'badge-ok' : 'badge-warn' }}">
@@ -313,6 +324,15 @@
                         </tr>
                     @endforeach
                 </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4">Cumulative Period Total ({{ ucfirst($summary['credit_unit']) }} · {{ ucfirst($summary['rounding']) }})</td>
+                        <td class="num">{{ Duration::formatDays($summary['total_recorded_minutes']) }}</td>
+                        <td class="num">{{ Duration::formatDays($summary['total_eligible_minutes']) }}</td>
+                        <td>Billable: {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }}</td>
+                        <td class="num">{{ Money::format($summary['calculated_deduction_minor'], $currency) }}</td>
+                    </tr>
+                </tfoot>
             </table>
         @endif
 
@@ -399,7 +419,8 @@
             <strong>Formal Billing Deduction Request</strong>
             <p style="margin-top: 4px;">
                 Based on the {{ $summary['outage_count'] }} recorded service interruption(s) totaling
-                {{ round($summary['total_recorded_minutes'] / 60, 1) }} hours ({{ round($summary['total_recorded_minutes'] / 1440, 2) }} days)
+                {{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['full_recorded_days'] }} full days;
+                {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }} billable under the provider policy)
                 between {{ $claim->period_start->format('Y-m-d H:i') }} and {{ $claim->period_end->format('Y-m-d H:i') }}
                 for account <strong>{{ $subscription->account_reference }}</strong>, I formally request the billing and recovery service of
                 <strong>{{ $provider->name }}</strong> to deduct

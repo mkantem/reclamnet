@@ -299,3 +299,53 @@ it('returns zero accumulated minutes until the threshold is reached', function (
     expect($service->unclaimedEligibleMinutes($belowThreshold, $policy))->toBe(0)
         ->and($service->unclaimedEligibleMinutes($atThreshold, $policy))->toBe(180);
 });
+
+it('applies daily unit and rounding modes to proportional monthly credits', function (string $rounding, int|float $units, int $credit) {
+    [$start, $end] = julyPeriod();
+    $result = app(CompensationService::class)->calculate(
+        outage('2026-07-05 00:00:00 UTC', '2026-07-06 12:00:00 UTC'),
+        null,
+        subscriptionWithPolicy(compensationPolicy([
+            'credit_unit' => 'day',
+            'rounding' => $rounding,
+            'credit_method' => 'proportional_monthly',
+        ])),
+        $start,
+        $end,
+    );
+
+    expect($result->billableUnits)->toBe($units)
+        ->and($result->potentialCreditMinor)->toBe($credit);
+})->with([
+    'floor full days' => ['floor', 1, 500],
+    'ceil full days' => ['ceil', 2, 1000],
+    'exact minutes' => ['exact', 1.5, 750],
+]);
+
+it('accumulates eligible outage time across a period before rounding to full days', function () {
+    [$start, $end] = julyPeriod();
+    $policy = compensationPolicy([
+        'credit_unit' => 'day',
+        'rounding' => 'floor',
+        'credit_method' => 'proportional_monthly',
+    ]);
+    $subscription = subscriptionWithPolicy($policy, 15000);
+    $service = app(CompensationService::class);
+
+    // Three 12-hour outages (36 hours total) = 1 cumulative full day = 500 XOF,
+    // even though each incident is 0 full days on its own.
+    // The ongoing outage adds 0 credit until restored.
+    $results = new Collection([
+        $service->calculate(outage('2026-07-02 00:00:00 UTC', '2026-07-02 12:00:00 UTC'), null, $subscription, $start, $end),
+        $service->calculate(outage('2026-07-04 00:00:00 UTC', '2026-07-04 12:00:00 UTC'), null, $subscription, $start, $end),
+        $service->calculate(outage('2026-07-06 00:00:00 UTC', '2026-07-06 12:00:00 UTC'), null, $subscription, $start, $end),
+        $service->calculate(outage('2026-07-10 00:00:00 UTC', null), null, $subscription, $start, $end),
+    ]);
+
+    expect($results->take(3)->every(fn (CompensationResult $r): bool => $r->potentialCreditMinor === 0))->toBeTrue()
+        ->and($service->calculatePeriodCredit($results, $subscription, $start, $end))->toBe([
+            'eligible_minutes' => 2160,
+            'billable_units' => 1,
+            'credit_minor' => 500,
+        ]);
+});

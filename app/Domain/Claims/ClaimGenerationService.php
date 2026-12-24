@@ -95,6 +95,12 @@ final class ClaimGenerationService
      *     open_outage_count: int,
      *     total_recorded_minutes: int,
      *     total_eligible_minutes: int,
+     *     full_recorded_days: int,
+     *     full_eligible_days: int,
+     *     billable_units: int|float,
+     *     credit_unit: string,
+     *     rounding: string,
+     *     credit_method: string,
      *     coverage_percent: float,
      *     meets_full_month_threshold: bool,
      *     threshold_minutes: int,
@@ -190,13 +196,12 @@ final class ClaimGenerationService
         }
 
         $meetsPolicyThreshold = $totalEligibleMinutes >= $policy->compensationThresholdMinutes;
-        $rawDeduction = $meetsPolicyThreshold
-            ? $this->compensationService->totalPotentialCreditForPeriod($results, $policy)
-            : 0;
-
-        $calculatedDeduction = $policy->creditMethod === 'proportional_monthly'
-            ? min($rawDeduction, $subscription->monthly_price_minor)
-            : $rawDeduction;
+        $periodCredit = $this->compensationService->calculatePeriodCredit(
+            $results,
+            $subscription,
+            $periodStart,
+            $periodEnd,
+        );
 
         $meetsFullMonth = $totalRecordedMinutes >= (30 * 1440) || $totalRecordedMinutes >= $periodMinutes;
         $coveragePercent = min(100.0, round(($totalRecordedMinutes / $periodMinutes) * 100, 1));
@@ -213,11 +218,17 @@ final class ClaimGenerationService
             'open_outage_count' => $openCount,
             'total_recorded_minutes' => $totalRecordedMinutes,
             'total_eligible_minutes' => $totalEligibleMinutes,
+            'full_recorded_days' => intdiv($totalRecordedMinutes, 1440),
+            'full_eligible_days' => intdiv($totalEligibleMinutes, 1440),
+            'billable_units' => $periodCredit['billable_units'],
+            'credit_unit' => $policy->creditUnit,
+            'rounding' => $policy->rounding,
+            'credit_method' => $policy->creditMethod,
             'coverage_percent' => $coveragePercent,
             'meets_full_month_threshold' => $meetsFullMonth,
             'threshold_minutes' => $policy->compensationThresholdMinutes,
             'meets_policy_threshold' => $meetsPolicyThreshold,
-            'calculated_deduction_minor' => $calculatedDeduction,
+            'calculated_deduction_minor' => $periodCredit['credit_minor'],
             'contact_count' => $contactCount,
             'evidence_count' => $evidenceCount,
         ];

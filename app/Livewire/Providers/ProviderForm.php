@@ -46,7 +46,7 @@ class ProviderForm extends Component
         'require_customer_service_report' => false,
         'minimum_outage_minutes' => 0,
         'deductible_minutes_per_incident' => 0,
-        'credit_unit' => 'hour',
+        'credit_unit' => 'day',
         'rounding' => 'floor',
         'credit_method' => 'proportional_monthly',
         'fixed_credit_minor' => null,

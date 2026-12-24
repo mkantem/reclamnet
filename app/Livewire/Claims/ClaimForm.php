@@ -176,12 +176,6 @@ class ClaimForm extends Component
             return;
         }
 
-        $suggested = $preview['calculated_deduction_minor'];
-
-        if ($suggested === 0 && $preview['meets_full_month_threshold']) {
-            $suggested = $preview['subscription']->monthly_price_minor;
-        }
-
-        $this->requestedMinor = (string) $suggested;
+        $this->requestedMinor = (string) $preview['calculated_deduction_minor'];
     }
 }

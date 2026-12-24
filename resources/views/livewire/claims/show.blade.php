@@ -1,5 +1,6 @@
 @use(App\Models\Claim)
 @use(App\Models\Outage)
+@use(App\Support\Duration)
 @use(App\Support\Money)
 
 <section class="page">
@@ -32,7 +33,7 @@
             </div>
             <div class="dashboard-health-copy">
                 <p class="dashboard-eyebrow">Full-month threshold reached</p>
-                <h2>30 days or full billing period reached ({{ round($summary['total_recorded_minutes'] / 1440, 1) }} days recorded)</h2>
+                <h2>30 days or full billing period reached ({{ $summary['full_recorded_days'] }} full days recorded)</h2>
                 <p>Export the PDF dossier with all outage periods and evidence to request a full monthly fee deduction ({{ Money::format($claim->subscription->monthly_price_minor, $claim->subscription->currency) }}).</p>
             </div>
             <a class="button button-primary" href="{{ route('claims.pdf', $claim) }}">Download PDF</a>
@@ -47,13 +48,13 @@
         </div>
         <div class="dashboard-metric">
             <dt>Recorded downtime</dt>
-            <dd>{{ round($summary['total_recorded_minutes'] / 60, 1) }} <small>hrs</small></dd>
-            <dd class="dashboard-metric-detail">{{ round($summary['total_recorded_minutes'] / 1440, 2) }} days · {{ $summary['coverage_percent'] }}% of period</dd>
+            <dd>{{ $summary['full_recorded_days'] }} <small>{{ $summary['full_recorded_days'] === 1 ? 'full day' : 'full days' }}</small></dd>
+            <dd class="dashboard-metric-detail">{{ Duration::formatDays($summary['total_recorded_minutes']) }} · {{ $summary['coverage_percent'] }}% of period</dd>
         </div>
         <div class="dashboard-metric">
             <dt>Requested deduction</dt>
             <dd>{{ $claim->requested_minor === null ? '—' : Money::format($claim->requested_minor, $claim->subscription->currency) }}</dd>
-            <dd class="dashboard-metric-detail">Policy calc: {{ Money::format($summary['calculated_deduction_minor'], $claim->subscription->currency) }}</dd>
+            <dd class="dashboard-metric-detail">Policy calc: {{ Money::format($summary['calculated_deduction_minor'], $claim->subscription->currency) }} ({{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }} · {{ ucfirst($summary['credit_unit']) }} {{ ucfirst($summary['rounding']) }})</dd>
         </div>
         <div class="dashboard-metric">
             <dt>Evidence &amp; contacts</dt>
@@ -145,9 +146,8 @@
                         </div>
                         <p class="timeline-title">
                             {{ Outage::CLASSIFICATIONS[$classification] ?? ($outage->classification ?: 'Cause not classified') }}
-                            · {{ round($entry['recorded_minutes'] / 60, 1) }} hrs recorded
-                            · {{ round($entry['result']->eligibleMinutes / 60, 1) }} hrs eligible
-                            · {{ Money::format($entry['result']->potentialCreditMinor, $claim->subscription->currency) }}
+                            · {{ Duration::formatDays($entry['recorded_minutes']) }} recorded
+                            · {{ Duration::formatDays($entry['result']->eligibleMinutes) }} eligible
                         </p>
                         @if ($outage->notes)
                             <p class="timeline-detail">{{ $outage->notes }}</p>

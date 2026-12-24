@@ -1,4 +1,5 @@
 @use(App\Models\Outage)
+@use(App\Support\Duration)
 @use(App\Support\Money)
 
 <section class="page">
@@ -94,13 +95,13 @@
                         </div>
                         <div class="dashboard-metric">
                             <dt>Recorded downtime</dt>
-                            <dd>{{ round($preview['total_recorded_minutes'] / 60, 1) }} <small>hrs</small></dd>
-                            <dd class="dashboard-metric-detail">{{ round($preview['total_recorded_minutes'] / 1440, 2) }} days ({{ $preview['coverage_percent'] }}%)</dd>
+                            <dd>{{ $preview['full_recorded_days'] }} <small>{{ $preview['full_recorded_days'] === 1 ? 'full day' : 'full days' }}</small></dd>
+                            <dd class="dashboard-metric-detail">{{ Duration::formatDays($preview['total_recorded_minutes']) }} · {{ $preview['coverage_percent'] }}% of period</dd>
                         </div>
                         <div class="dashboard-metric">
                             <dt>Calculated deduction</dt>
                             <dd>{{ Money::format($preview['calculated_deduction_minor'], $preview['subscription']->currency) }}</dd>
-                            <dd class="dashboard-metric-detail">{{ round($preview['total_eligible_minutes'] / 60, 1) }} eligible hrs</dd>
+                            <dd class="dashboard-metric-detail">{{ Duration::formatUnits($preview['billable_units'], $preview['credit_unit']) }} billable · {{ ucfirst($preview['credit_unit']) }} ({{ ucfirst($preview['rounding']) }})</dd>
                         </div>
                         <div class="dashboard-metric">
                             <dt>Supporting proof</dt>
@@ -120,11 +121,11 @@
                                             {{ $entry['result']->eligible ? 'Eligible' : ($entry['ineligible_label'] ?? 'Ineligible') }}
                                         </span>
                                         <span>{{ $outage->started_at->format('Y-m-d H:i') }} → {{ $outage->restored_at ? $outage->restored_at->format('Y-m-d H:i') : 'Ongoing' }}</span>
-                                        <span>{{ round($entry['recorded_minutes'] / 60, 1) }} hrs recorded</span>
+                                        <span>{{ Duration::formatDays($entry['recorded_minutes']) }} recorded</span>
                                     </div>
                                     <p class="timeline-title">
                                         {{ Outage::CLASSIFICATIONS[$classification] ?? ($outage->classification ?: 'Cause not classified') }}
-                                        — {{ Money::format($entry['result']->potentialCreditMinor, $preview['subscription']->currency) }}
+                                        — {{ Duration::formatDays($entry['result']->eligibleMinutes) }} eligible
                                     </p>
                                     <p class="timeline-detail">
                                         {{ $entry['contact_count'] }} contacts · {{ $entry['evidence_count'] }} evidence files

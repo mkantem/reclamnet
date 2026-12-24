@@ -22,8 +22,8 @@ function claimPolicy(array $overrides = []): array
         'require_customer_service_report' => false,
         'minimum_outage_minutes' => 0,
         'deductible_minutes_per_incident' => 0,
-        'credit_unit' => 'hour',
-        'rounding' => 'exact',
+        'credit_unit' => 'day',
+        'rounding' => 'floor',
         'credit_method' => 'proportional_monthly',
         'fixed_credit_minor' => null,
         'maximum_credit_per_period_minor' => null,
@@ -203,4 +203,56 @@ it('recalculates a draft claim when additional outages are recorded', function (
 
     expect($claim->requested_minor)->toBe(6000)
         ->and($claim->items)->toHaveCount(2);
+});
+
+it('calculates cumulative full days across partial-day outages and excludes ongoing outages from credit', function () {
+    $subscription = claimTestSubscription([
+        'credit_unit' => 'day',
+        'rounding' => 'floor',
+        'credit_method' => 'proportional_monthly',
+    ]);
+
+    foreach ([
+        ['2026-07-02 00:00:00', '2026-07-02 12:00:00'],
+        ['2026-07-05 00:00:00', '2026-07-05 12:00:00'],
+        ['2026-07-08 00:00:00', '2026-07-08 12:00:00'],
+    ] as [$startedAt, $restoredAt]) {
+        Outage::create([
+            'subscription_id' => $subscription->id,
+            'started_at' => $startedAt,
+            'restored_at' => $restoredAt,
+            'status' => 'restored',
+            'source' => 'manual',
+            'classification' => 'provider_network',
+        ]);
+    }
+
+    Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-10 00:00:00',
+        'restored_at' => null,
+        'status' => 'open',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+    ]);
+
+    $summary = app(ClaimGenerationService::class)->evaluatePeriod(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+    );
+
+    expect($summary['outage_count'])->toBe(4)
+        ->and($summary['full_eligible_days'])->toBe(1)
+        ->and($summary['billable_units'])->toBe(1)
+        ->and($summary['calculated_deduction_minor'])->toBe(500);
+
+    $claim = app(ClaimGenerationService::class)->createClaim(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+    );
+
+    expect($claim->requested_minor)->toBe(500);
 });

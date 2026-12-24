@@ -1,4 +1,5 @@
 @use(App\Models\Outage)
+@use(App\Support\Duration)
 @use(App\Support\Money)
 
 <section class="page dashboard-page">
@@ -80,8 +81,8 @@
                 <span class="dashboard-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
                 Downtime in 30 days
             </dt>
-            <dd>{{ $stats['total_outage_hours_30d'] }} <small>hrs</small></dd>
-            <dd class="dashboard-metric-detail">Completed outage duration</dd>
+            <dd>{{ $stats['total_outage_days_30d'] }} <small>{{ $stats['total_outage_days_30d'] === 1 ? 'day' : 'days' }}</small></dd>
+            <dd class="dashboard-metric-detail">{{ $stats['total_outage_hours_30d'] }} hrs completed outage duration</dd>
         </div>
         <div class="dashboard-metric">
             <dt>
