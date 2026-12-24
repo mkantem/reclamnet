@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Household extends Model
 {
-    protected $fillable = ['user_id', 'name', 'time_zone'];
+    protected $fillable = ['user_id', 'name', 'time_zone', 'phone', 'address'];
 
     public function user(): BelongsTo
     {

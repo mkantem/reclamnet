@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html
+    lang="{{ str_replace('_', '-', app()->getLocale()) }}"
+    data-user-theme="{{ auth()->user()?->theme_preference ?? 'system' }}"
+    data-density="{{ auth()->user()?->ui_density ?? 'comfortable' }}"
+>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,9 +12,12 @@
             (() => {
                 try {
                     const stored = localStorage.getItem('theme');
+                    const userPref = document.documentElement.dataset.userTheme;
                     const theme = stored === 'dark' || stored === 'light'
                         ? stored
-                        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                        : (userPref === 'dark' || userPref === 'light'
+                            ? userPref
+                            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
                     document.documentElement.dataset.theme = theme;
                 } catch {
                     document.documentElement.dataset.theme = 'light';
@@ -68,7 +75,17 @@
 
                 @auth
                     <div class="sidebar-account">
-                        <span class="sidebar-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
+                        <a
+                            class="sidebar-profile-link"
+                            href="{{ route('account.settings') }}"
+                            @if (request()->routeIs('account.*')) aria-current="page" @endif
+                        >
+                            <span class="account-avatar" aria-hidden="true">{{ auth()->user()->initials() }}</span>
+                            <span class="sidebar-user-meta">
+                                <span class="sidebar-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
+                                <span class="sidebar-user-sub">Account settings</span>
+                            </span>
+                        </a>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button class="button button-quiet sidebar-logout" type="submit">Log out</button>

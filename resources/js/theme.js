@@ -11,9 +11,19 @@ function getStoredTheme() {
     }
 }
 
+function getUserThemePreference() {
+    const value = document.documentElement.dataset.userTheme;
+
+    return value === 'dark' || value === 'light' ? value : null;
+}
+
 function setStoredTheme(theme) {
     try {
-        localStorage.setItem(STORAGE_KEY, theme);
+        if (theme === null) {
+            localStorage.removeItem(STORAGE_KEY);
+        } else {
+            localStorage.setItem(STORAGE_KEY, theme);
+        }
     } catch {
         // Ignore storage errors in restricted browsing contexts.
     }
@@ -24,7 +34,7 @@ function getSystemTheme() {
 }
 
 function getResolvedTheme() {
-    return getStoredTheme() ?? getSystemTheme();
+    return getStoredTheme() ?? getUserThemePreference() ?? getSystemTheme();
 }
 
 function applyTheme(theme) {
@@ -34,6 +44,12 @@ function applyTheme(theme) {
 
     for (const toggle of document.querySelectorAll('[data-theme-toggle]')) {
         toggle.setAttribute('aria-checked', isDark ? 'true' : 'false');
+    }
+}
+
+function applyDensity(density) {
+    if (density === 'compact' || density === 'comfortable') {
+        document.documentElement.dataset.density = density;
     }
 }
 
@@ -63,8 +79,26 @@ export function initTheme() {
         applyTheme(getResolvedTheme());
     });
 
+    window.addEventListener('appearance-updated', (event) => {
+        const detail = event.detail ?? {};
+
+        if (detail.theme === 'system') {
+            document.documentElement.dataset.userTheme = 'system';
+            setStoredTheme(null);
+            applyTheme(getSystemTheme());
+        } else if (detail.theme === 'light' || detail.theme === 'dark') {
+            document.documentElement.dataset.userTheme = detail.theme;
+            setStoredTheme(detail.theme);
+            applyTheme(detail.theme);
+        }
+
+        if (detail.density) {
+            applyDensity(detail.density);
+        }
+    });
+
     window.matchMedia?.(DARK_MEDIA_QUERY).addEventListener('change', (event) => {
-        if (getStoredTheme() === null) {
+        if (getStoredTheme() === null && getUserThemePreference() === null) {
             applyTheme(event.matches ? 'dark' : 'light');
         }
     });

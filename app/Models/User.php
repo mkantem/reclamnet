@@ -9,11 +9,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /** @var list<string> */
+    public const THEME_PREFERENCES = ['system', 'light', 'dark'];
+
+    /** @var list<string> */
+    public const UI_DENSITIES = ['comfortable', 'compact'];
 
     /**
      * The attributes that are mass assignable.
@@ -24,6 +31,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'theme_preference',
+        'ui_density',
     ];
 
     /**
@@ -57,5 +66,20 @@ class User extends Authenticatable
     public function household(): HasOne
     {
         return $this->hasOne(Household::class)->oldestOfMany();
+    }
+
+    public function initials(): string
+    {
+        $parts = array_values(array_filter(preg_split('/\s+/', trim($this->name)) ?: []));
+
+        if ($parts === []) {
+            return 'U';
+        }
+
+        if (count($parts) === 1) {
+            return Str::upper(Str::substr($parts[0], 0, 2));
+        }
+
+        return Str::upper(Str::substr($parts[0], 0, 1).Str::substr($parts[count($parts) - 1], 0, 1));
     }
 }

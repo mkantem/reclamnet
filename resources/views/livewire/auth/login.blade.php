@@ -5,6 +5,10 @@
         <p>Sign in to record fibre outages, keep evidence, and export reclamation dossiers.</p>
     </header>
 
+    @if (session('status'))
+        <p class="status-banner" role="status">{{ session('status') }}</p>
+    @endif
+
     <form wire:submit="authenticate" class="auth-form">
         <div class="field">
             <label for="login-email">Email</label>
@@ -18,11 +22,12 @@
             @error('password') <p class="field-error">{{ $message }}</p> @enderror
         </div>
 
-        <div class="field">
+        <div class="field auth-row-between">
             <label>
                 <input wire:model="remember" type="checkbox">
                 Keep me signed in
             </label>
+            <a class="auth-inline-link" href="{{ route('password.request') }}">Forgot password?</a>
         </div>
 
         <button class="button button-primary auth-submit" type="submit" wire:loading.attr="disabled">

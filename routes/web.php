@@ -3,8 +3,11 @@
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\ClaimPdfController;
 use App\Http\Controllers\EvidenceController;
+use App\Livewire\Account\Settings as AccountSettings;
+use App\Livewire\Auth\ForgotPassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
+use App\Livewire\Auth\ResetPassword;
 use App\Livewire\Claims\ClaimForm;
 use App\Livewire\Claims\Index as ClaimIndex;
 use App\Livewire\Claims\Show as ClaimShow;
@@ -21,12 +24,15 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');
     Route::get('/register', Register::class)->name('register');
+    Route::get('/forgot-password', ForgotPassword::class)->name('password.request');
+    Route::get('/reset-password/{token}', ResetPassword::class)->name('password.reset');
 });
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', LogoutController::class)->name('logout');
 
     Route::get('/', Dashboard::class)->name('home');
+    Route::get('/account', AccountSettings::class)->name('account.settings');
 
     Route::get('/providers', ProviderIndex::class)->name('providers.index');
     Route::get('/providers/create', ProviderForm::class)->name('providers.create');

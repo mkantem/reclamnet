@@ -233,6 +233,14 @@
                 <td class="meta-label">Claimed Period</td>
                 <td>{{ $claim->period_start->format('Y-m-d H:i') }} to {{ $claim->period_end->format('Y-m-d H:i') }} ({{ $summary['period_days'] }} days)</td>
             </tr>
+            @if ($subscription->household?->phone || $subscription->household?->address)
+                <tr>
+                    <td class="meta-label">Subscriber Contact</td>
+                    <td colspan="3">
+                        {{ implode(' · ', array_filter([$subscription->household?->phone, $subscription->household?->address])) }}
+                    </td>
+                </tr>
+            @endif
             @if (! empty($provider->contacts))
                 <tr>
                     <td class="meta-label">Provider Contact</td>
