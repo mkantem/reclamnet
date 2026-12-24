@@ -1,0 +1,25 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    environment:
+      APP_NAME: "Connection record"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: "http://localhost:8080"
+      APP_KEY: "${APP_KEY:?Set APP_KEY (generate with: php artisan key:generate --show)}"
+      SERVER_NAME: ":80"
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /app/storage/app/database/database.sqlite
+      SESSION_DRIVER: database
+    volumes:
+      - app_database:/app/storage/app/database
+      - app_evidence:/app/storage/app/evidence
+    restart: unless-stopped
+
+volumes:
+  app_database:
+  app_evidence:

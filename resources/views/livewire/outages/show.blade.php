@@ -4,8 +4,20 @@
             <h1>Outage: {{ $outage->subscription->name }}</h1>
             <p>Document restoration, provider follow-up, and private evidence.</p>
         </div>
-        <a class="button button-secondary" href="{{ route('outages.edit', $outage) }}">Edit outage</a>
+        <div class="dashboard-header-actions">
+            <a class="button button-secondary" href="{{ route('outages.edit', $outage) }}">Edit outage</a>
+            <button
+                class="button button-danger"
+                type="button"
+                wire:click="deleteOutage"
+                wire:confirm="Delete this outage and its uploaded evidence files?"
+            >
+                Delete outage
+            </button>
+        </div>
     </header>
+
+    @error('outageDelete') <p class="field-error">{{ $message }}</p> @enderror
 
     <section class="form-section">
         <h2>Outage summary</h2>
@@ -75,6 +87,32 @@
                 </div>
             </div>
         </form>
+
+        @if ($outage->contacts->isNotEmpty())
+            <div class="timeline-list card-section">
+                @foreach ($outage->contacts as $contact)
+                    <article class="timeline-item session-item">
+                        <div>
+                            <p class="timeline-title">
+                                {{ $contact->occurred_at->format('Y-m-d H:i') }} · {{ $contact->channel }}
+                                @if ($contact->ticket_reference) — {{ $contact->ticket_reference }} @endif
+                            </p>
+                            @if ($contact->summary)
+                                <p class="timeline-detail">{{ $contact->summary }}</p>
+                            @endif
+                        </div>
+                        <button
+                            class="button button-quiet"
+                            type="button"
+                            wire:click="deleteContact({{ $contact->id }})"
+                            wire:confirm="Remove this customer-service follow-up entry?"
+                        >
+                            Remove
+                        </button>
+                    </article>
+                @endforeach
+            </div>
+        @endif
     </section>
 
     <section class="form-section">
@@ -101,11 +139,28 @@
                 </div>
             </div>
             @if ($outage->evidence->isNotEmpty())
-                <div class="card-actions">
+                <div class="timeline-list card-section">
                     @foreach ($outage->evidence as $evidence)
-                        <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">
-                            Download {{ $evidence->original_name }}
-                        </a>
+                        <article class="timeline-item session-item">
+                            <div>
+                                <p class="timeline-title">{{ $evidence->original_name }}</p>
+                                <p class="timeline-detail">
+                                    {{ $evidence->mime_type }} · {{ number_format($evidence->size_bytes) }} B
+                                    @if ($evidence->note) · {{ $evidence->note }} @endif
+                                </p>
+                            </div>
+                            <div class="dashboard-header-actions">
+                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">Download</a>
+                                <button
+                                    class="button button-quiet"
+                                    type="button"
+                                    wire:click="deleteEvidence({{ $evidence->id }})"
+                                    wire:confirm="Permanently delete this evidence file?"
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                        </article>
                     @endforeach
                 </div>
             @endif

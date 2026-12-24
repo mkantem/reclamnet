@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\CurrentHousehold;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
@@ -38,6 +39,8 @@ class Settings extends Component
     public string $themePreference = 'system';
 
     public string $uiDensity = 'comfortable';
+
+    public string $locale = 'en';
 
     public string $currentPassword = '';
 
@@ -82,6 +85,9 @@ class Settings extends Component
         $this->uiDensity = in_array($user->ui_density, User::UI_DENSITIES, true)
             ? $user->ui_density
             : 'comfortable';
+        $this->locale = in_array($user->locale, User::LOCALES, true)
+            ? $user->locale
+            : 'en';
     }
 
     public function setTab(string $tab): void
@@ -166,6 +172,20 @@ class Settings extends Component
         $this->appearanceStatus = 'Interface density saved.';
 
         $this->dispatch('appearance-updated', theme: $this->themePreference, density: $density);
+    }
+
+    public function setLocale(string $locale): void
+    {
+        if (! in_array($locale, User::LOCALES, true)) {
+            return;
+        }
+
+        $this->locale = $locale;
+        $this->currentUser()->update(['locale' => $locale]);
+        App::setLocale($locale);
+        $this->appearanceStatus = $locale === 'fr'
+            ? 'Langue enregistrée (Français). Les dossiers PDF et la navigation utiliseront le français.'
+            : 'Language saved (English). PDF dossiers and navigation will use English.';
     }
 
     public function updatePassword(): void

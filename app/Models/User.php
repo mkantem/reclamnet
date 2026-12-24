@@ -22,6 +22,9 @@ class User extends Authenticatable
     /** @var list<string> */
     public const UI_DENSITIES = ['comfortable', 'compact'];
 
+    /** @var list<string> */
+    public const LOCALES = ['en', 'fr'];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -33,6 +36,7 @@ class User extends Authenticatable
         'password',
         'theme_preference',
         'ui_density',
+        'locale',
     ];
 
     /**

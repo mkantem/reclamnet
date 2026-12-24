@@ -8,6 +8,9 @@ use App\Models\Outage;
 use App\Services\CurrentHousehold;
 use App\Services\EvidenceStorage;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -108,6 +111,56 @@ class Show extends Component
         ]));
 
         $this->reset('evidenceFile', 'evidenceCapturedAt', 'evidenceNote');
+    }
+
+    public function deleteContact(int $contactId): void
+    {
+        $outage = $this->currentOutage();
+        $contact = $outage->contacts()->whereKey($contactId)->firstOrFail();
+        $contact->delete();
+    }
+
+    public function deleteEvidence(int $evidenceId): void
+    {
+        $outage = $this->currentOutage();
+        $evidence = $outage->evidence()->whereKey($evidenceId)->firstOrFail();
+        $path = $evidence->stored_name;
+
+        $evidence->delete();
+
+        if (Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
+            Storage::disk('evidence')->delete($path);
+        }
+    }
+
+    public function deleteOutage(): void
+    {
+        $outage = $this->currentOutage();
+
+        $linkedToLockedClaim = $outage->claimItems()
+            ->whereHas('claim', fn ($query) => $query->where('status', '!=', 'draft'))
+            ->exists();
+
+        if ($linkedToLockedClaim) {
+            throw ValidationException::withMessages([
+                'outageDelete' => 'Cannot delete an outage linked to a submitted or finalized claim.',
+            ]);
+        }
+
+        $evidencePaths = $outage->evidence()->pluck('stored_name')->all();
+
+        DB::transaction(function () use ($outage): void {
+            $outage->delete();
+        });
+
+        $disk = Storage::disk('evidence');
+        foreach ($evidencePaths as $path) {
+            if (is_string($path) && Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
+                $disk->delete($path);
+            }
+        }
+
+        $this->redirectRoute('outages.index', navigate: true);
     }
 
     public function render(): View

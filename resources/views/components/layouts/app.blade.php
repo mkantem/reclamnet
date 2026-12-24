@@ -43,31 +43,31 @@
                         <li>
                             <a class="nav-link" href="{{ route('home') }}" @if (request()->routeIs('home')) aria-current="page" @endif>
                                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m3 9 7-6 7 6v8h-5v-5H8v5H3V9Z" /></svg>
-                                <span>Home</span>
+                                <span>{{ __('ui.nav.home') }}</span>
                             </a>
                         </li>
                         <li>
                             <a class="nav-link" href="{{ route('providers.index') }}" @if (request()->routeIs('providers.*')) aria-current="page" @endif>
                                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 4h12v4H4V4Zm0 8h5v4H4v-4Zm8 0h4v4h-4v-4Z" /></svg>
-                                <span>Providers</span>
+                                <span>{{ __('ui.nav.providers') }}</span>
                             </a>
                         </li>
                         <li>
                             <a class="nav-link" href="{{ route('subscriptions.index') }}" @if (request()->routeIs('subscriptions.*')) aria-current="page" @endif>
                                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 2h10v16l-5-3-5 3V2Zm3 4v2h4V6H8Z" /></svg>
-                                <span>Subscriptions</span>
+                                <span>{{ __('ui.nav.subscriptions') }}</span>
                             </a>
                         </li>
                         <li>
                             <a class="nav-link" href="{{ route('outages.index') }}" @if (request()->routeIs('outages.*')) aria-current="page" @endif>
                                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M9 2h2v9H9V2Zm1 16a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" /></svg>
-                                <span>Outages</span>
+                                <span>{{ __('ui.nav.outages') }}</span>
                             </a>
                         </li>
                         <li>
                             <a class="nav-link" href="{{ route('claims.index') }}" @if (request()->routeIs('claims.*')) aria-current="page" @endif>
                                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10H4V3Zm7 1.5V8h3.5L11 4.5ZM7 11h6v1.5H7V11Zm0 3h4v1.5H7V14Z" /></svg>
-                                <span>Claims</span>
+                                <span>{{ __('ui.nav.claims') }}</span>
                             </a>
                         </li>
                     </ul>
@@ -83,12 +83,12 @@
                             <span class="account-avatar" aria-hidden="true">{{ auth()->user()->initials() }}</span>
                             <span class="sidebar-user-meta">
                                 <span class="sidebar-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
-                                <span class="sidebar-user-sub">Account settings</span>
+                                <span class="sidebar-user-sub">{{ __('ui.nav.account_settings') }}</span>
                             </span>
                         </a>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
-                            <button class="button button-quiet sidebar-logout" type="submit">Log out</button>
+                            <button class="button button-quiet sidebar-logout" type="submit">{{ __('ui.nav.log_out') }}</button>
                         </form>
                     </div>
                 @endauth
@@ -98,10 +98,10 @@
                     type="button"
                     role="switch"
                     aria-checked="false"
-                    aria-label="Dark mode"
+                    aria-label="{{ __('ui.nav.dark_mode') }}"
                     data-theme-toggle
                 >
-                    <span class="theme-toggle-label">Dark mode</span>
+                    <span class="theme-toggle-label">{{ __('ui.nav.dark_mode') }}</span>
                     <span class="theme-toggle-icons" aria-hidden="true">
                         <svg class="theme-icon-sun" viewBox="0 0 20 20" fill="none">
                             <circle cx="10" cy="10" r="3.5" stroke="currentColor" stroke-width="1.75" />

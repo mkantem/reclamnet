@@ -208,6 +208,37 @@
                     @endforeach
                 </div>
             </section>
+            <section class="form-section">
+                <div class="section-header">
+                    <div>
+                        <h2>Language &amp; PDF dossier locale</h2>
+                        <p class="field-hint">Choose English or French for navigation and exported PDF reclamation dossiers.</p>
+                    </div>
+                </div>
+
+                <div class="choice-card-grid choice-card-grid-two" role="radiogroup" aria-label="Language preference">
+                    @foreach ([
+                        'en' => ['English', 'English navigation and reclamation dossiers.'],
+                        'fr' => ['Français', 'Navigation en français et dossiers PDF prêts pour les opérateurs francophones (ex. Moov Africa Mali).'],
+                    ] as $value => [$label, $description])
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked="{{ $locale === $value ? 'true' : 'false' }}"
+                            class="choice-card {{ $locale === $value ? 'choice-card-active' : '' }}"
+                            wire:click="setLocale('{{ $value }}')"
+                        >
+                            <span class="choice-card-title">
+                                <strong>{{ $label }}</strong>
+                                @if ($locale === $value)
+                                    <span class="badge">Active</span>
+                                @endif
+                            </span>
+                            <span class="choice-card-desc">{{ $description }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </section>
         </div>
     @else
         <div class="settings-stack" role="tabpanel" aria-labelledby="tab-security">

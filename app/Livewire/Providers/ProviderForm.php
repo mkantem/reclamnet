@@ -123,6 +123,25 @@ class ProviderForm extends Component
         $this->redirectRoute('providers.index', navigate: true);
     }
 
+    public function deleteProvider(): void
+    {
+        if (! $this->provider?->exists) {
+            return;
+        }
+
+        $provider = app(CurrentHousehold::class)->provider($this->provider->id);
+
+        if ($provider->subscriptions()->exists()) {
+            throw ValidationException::withMessages([
+                'providerDelete' => 'Cannot delete a provider while subscriptions still use it.',
+            ]);
+        }
+
+        $provider->delete();
+
+        $this->redirectRoute('providers.index', navigate: true);
+    }
+
     public function render(): View
     {
         return view('livewire.providers.provider-form')->layout('components.layouts.app');

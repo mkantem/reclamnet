@@ -97,6 +97,18 @@ it('persists theme and density preferences and renders them on the HTML root', f
         ->assertOk()
         ->assertSee('data-user-theme="dark"', false)
         ->assertSee('data-density="compact"', false);
+
+    Livewire::test(Settings::class)
+        ->call('setTab', 'appearance')
+        ->call('setLocale', 'fr');
+
+    expect($user->refresh()->locale)->toBe('fr');
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('Accueil')
+        ->assertSee('Fournisseurs')
+        ->assertSee('Réclamations');
 });
 
 it('validates current password before updating password', function () {

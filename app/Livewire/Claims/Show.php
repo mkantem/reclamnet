@@ -7,6 +7,7 @@ use App\Models\Claim;
 use App\Services\CurrentHousehold;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -78,6 +79,21 @@ class Show extends Component
         $this->claim = $service->syncDraftClaim($claim);
         $this->fillFromClaim($this->claim);
         $this->flashMessage = 'Outages and calculated deduction refreshed.';
+    }
+
+    public function deleteClaim(): void
+    {
+        $claim = app(CurrentHousehold::class)->claim($this->claim->id);
+
+        if ($claim->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'claimDelete' => 'Only draft claims can be deleted.',
+            ]);
+        }
+
+        $claim->delete();
+
+        $this->redirectRoute('claims.index', navigate: true);
     }
 
     public function render(ClaimGenerationService $service): View

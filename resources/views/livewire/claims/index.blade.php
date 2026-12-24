@@ -44,6 +44,7 @@
                 <div class="card-actions">
                     <a class="button button-primary" href="{{ route('claims.show', $claim) }}">Open dossier</a>
                     <a class="button button-secondary" href="{{ route('claims.pdf', $claim) }}">Export PDF</a>
+                    <a class="button button-secondary" href="{{ route('claims.package', $claim) }}">Download ZIP</a>
                 </div>
             </article>
         @empty

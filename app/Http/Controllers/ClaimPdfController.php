@@ -5,11 +5,17 @@ namespace App\Http\Controllers;
 use App\Domain\Claims\ClaimGenerationService;
 use App\Models\Claim;
 use App\Models\Evidence;
+use App\Models\User;
 use App\Services\CurrentHousehold;
+use App\Support\Duration;
+use App\Support\Money;
+use App\Support\ZipBuilder;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -25,10 +31,110 @@ class ClaimPdfController extends Controller
     private const MAX_EMBED_BYTES = 5 * 1024 * 1024;
 
     public function show(
+        Request $request,
         Claim $claim,
         CurrentHousehold $household,
         ClaimGenerationService $service,
     ): Response {
+        $locale = $this->resolveLocale($request);
+        $payload = $this->buildPayload($claim, $household, $service, $locale);
+        $pdfBinary = $this->renderPdfBinary($payload, $locale);
+
+        $prefix = $locale === 'fr' ? 'dossier-reclamation' : 'reclamation';
+        $filename = sprintf(
+            '%s-%s-%s.pdf',
+            $prefix,
+            Str::slug($payload['claim']->subscription->account_reference ?: 'service'),
+            $payload['claim']->period_start->format('Y-m-d'),
+        );
+
+        return response($pdfBinary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function package(
+        Request $request,
+        Claim $claim,
+        CurrentHousehold $household,
+        ClaimGenerationService $service,
+    ): Response {
+        $locale = $this->resolveLocale($request);
+        $payload = $this->buildPayload($claim, $household, $service, $locale);
+        $pdfBinary = $this->renderPdfBinary($payload, $locale);
+        $scopedClaim = $payload['claim'];
+        $summary = $payload['summary'];
+        $disk = Storage::disk('evidence');
+
+        $zip = new ZipBuilder;
+        $pdfEntryName = trans('reclamation.zip_pdf_name', [], $locale);
+        $zip->addFromString($pdfEntryName, $pdfBinary);
+
+        $attachedNames = [];
+        $usedNames = [];
+
+        foreach ($payload['evidenceEntries'] as $index => $item) {
+            /** @var Evidence $evidence */
+            $evidence = $item['evidence'];
+            $path = $evidence->stored_name;
+
+            if (! Str::startsWith($path, 'outage-evidence/') || str_contains($path, '..') || ! $disk->exists($path)) {
+                continue;
+            }
+
+            $bytes = $disk->get($path);
+
+            if ($bytes === null) {
+                continue;
+            }
+
+            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($evidence->original_name)) ?: 'evidence';
+            $entryName = sprintf('evidence/%02d-%s', $index + 1, $safeName);
+
+            while (isset($usedNames[$entryName])) {
+                $entryName = sprintf('evidence/%02d-%d-%s', $index + 1, $evidence->id, $safeName);
+            }
+
+            $usedNames[$entryName] = true;
+            $attachedNames[] = $entryName;
+            $zip->addFromString($entryName, $bytes);
+        }
+
+        $zip->addFromString('README.txt', $this->buildManifest($scopedClaim, $summary, $pdfEntryName, $attachedNames, $locale));
+
+        $prefix = $locale === 'fr' ? 'dossier-complet' : 'reclamation-package';
+        $filename = sprintf(
+            '%s-%s-%s.zip',
+            $prefix,
+            Str::slug($scopedClaim->subscription->account_reference ?: 'service'),
+            $scopedClaim->period_start->format('Y-m-d'),
+        );
+
+        return response($zip->toBinary(), 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * @return array{
+     *     claim: Claim,
+     *     summary: array<string, mixed>,
+     *     contacts: list<array<string, mixed>>,
+     *     evidenceEntries: list<array<string, mixed>>,
+     *     generatedAt: CarbonImmutable,
+     *     locale: string
+     * }
+     */
+    private function buildPayload(
+        Claim $claim,
+        CurrentHousehold $household,
+        ClaimGenerationService $service,
+        string $locale,
+    ): array {
         $scopedClaim = $household->claims()
             ->with(['subscription.provider', 'subscription.household.user'])
             ->findOrFail($claim->id);
@@ -70,21 +176,82 @@ class ClaimPdfController extends Controller
 
         usort($contacts, fn (array $left, array $right): int => $left['occurred_at'] <=> $right['occurred_at']);
 
-        $pdf = Pdf::loadView('pdf.claim-dossier', [
+        return [
             'claim' => $scopedClaim,
             'summary' => $summary,
             'contacts' => $contacts,
             'evidenceEntries' => $evidenceEntries,
             'generatedAt' => CarbonImmutable::now($scopedClaim->subscription->time_zone ?: 'UTC'),
-        ])->setPaper('a4', 'portrait')->setOption('isRemoteEnabled', false);
+            'locale' => $locale,
+        ];
+    }
 
-        $filename = sprintf(
-            'reclamation-%s-%s.pdf',
-            Str::slug($scopedClaim->subscription->account_reference ?: 'service'),
-            $scopedClaim->period_start->format('Y-m-d'),
-        );
+    /** @param array<string, mixed> $payload */
+    private function renderPdfBinary(array $payload, string $locale): string
+    {
+        $previousLocale = App::getLocale();
+        App::setLocale($locale);
 
-        return $pdf->download($filename);
+        try {
+            return Pdf::loadView('pdf.claim-dossier', $payload)
+                ->setPaper('a4', 'portrait')
+                ->setOption('isRemoteEnabled', false)
+                ->output();
+        } finally {
+            App::setLocale($previousLocale);
+        }
+    }
+
+    private function resolveLocale(Request $request): string
+    {
+        $queryLocale = $request->query('lang');
+
+        if (is_string($queryLocale) && in_array($queryLocale, User::LOCALES, true)) {
+            return $queryLocale;
+        }
+
+        $userLocale = $request->user()?->locale;
+
+        if (is_string($userLocale) && in_array($userLocale, User::LOCALES, true)) {
+            return $userLocale;
+        }
+
+        return in_array(App::getLocale(), User::LOCALES, true) ? App::getLocale() : 'en';
+    }
+
+    /**
+     * @param  array<string, mixed>  $summary
+     * @param  list<string>  $attachedNames
+     */
+    private function buildManifest(
+        Claim $claim,
+        array $summary,
+        string $pdfEntryName,
+        array $attachedNames,
+        string $locale,
+    ): string {
+        $subscription = $claim->subscription;
+        $requested = $claim->requested_minor === null
+            ? $summary['calculated_deduction_minor']
+            : $claim->requested_minor;
+
+        $lines = [
+            trans('reclamation.zip_readme_title', [], $locale),
+            str_repeat('=', 48),
+            trans('reclamation.provider', [], $locale).': '.$subscription->provider->name,
+            trans('reclamation.subscription', [], $locale).': '.$subscription->name,
+            trans('reclamation.account_reference', [], $locale).': '.$subscription->account_reference,
+            trans('reclamation.claimed_period', [], $locale).': '.$claim->period_start->format('Y-m-d H:i').' - '.$claim->period_end->format('Y-m-d H:i'),
+            trans('reclamation.kpi_outages', [], $locale).': '.$summary['outage_count'],
+            trans('reclamation.kpi_downtime', [], $locale).': '.Duration::formatDays($summary['total_recorded_minutes'], $locale),
+            trans('reclamation.kpi_deduction', [], $locale).': '.Money::format($requested, $subscription->currency),
+            '',
+            'Files:',
+            '- '.$pdfEntryName,
+            ...array_map(fn (string $name): string => '- '.$name, $attachedNames),
+        ];
+
+        return implode("\r\n", $lines)."\r\n";
     }
 
     private function imageDataUri(Evidence $evidence, Filesystem $disk): ?string

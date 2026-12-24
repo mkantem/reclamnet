@@ -132,4 +132,31 @@ it('exports a valid PDF reclamation dossier including outage periods, contacts, 
     $evidenceResponse->assertOk()
         ->assertHeader('x-content-type-options', 'nosniff')
         ->assertDownload('router-led.png');
+
+    $frenchPdfResponse = $this->get(route('claims.pdf', ['claim' => $claim, 'lang' => 'fr']));
+
+    $frenchPdfResponse->assertOk()
+        ->assertHeader('content-type', 'application/pdf')
+        ->assertHeader('content-disposition', 'attachment; filename="dossier-reclamation-moov-fibre-42-2026-07-01.pdf"');
+
+    expect($frenchPdfResponse->getContent())->toStartWith('%PDF-');
+
+    $zipResponse = $this->get(route('claims.package', ['claim' => $claim, 'lang' => 'fr']));
+
+    $zipResponse->assertOk()
+        ->assertHeader('content-type', 'application/zip')
+        ->assertHeader('x-content-type-options', 'nosniff');
+
+    $zipBytes = $zipResponse->getContent();
+    expect(substr($zipBytes, 0, 4))->toBe("PK\x03\x04")
+        ->and($zipBytes)->toContain('00-dossier-reclamation.pdf')
+        ->and($zipBytes)->toContain('README.txt')
+        ->and($zipBytes)->toContain('evidence/01-router-led.png')
+        ->and($zipBytes)->toContain('evidence/02-speedtest.jpg')
+        ->and($zipBytes)->toContain('evidence/03-ticket-log.txt');
+
+    $otherUser = User::factory()->create();
+    $this->actingAs($otherUser)
+        ->get(route('claims.package', $claim))
+        ->assertNotFound();
 });

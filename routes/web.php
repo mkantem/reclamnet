@@ -51,6 +51,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/claims/create', ClaimForm::class)->name('claims.create');
     Route::get('/claims/{claim}', ClaimShow::class)->name('claims.show');
     Route::get('/claims/{claim}/pdf', [ClaimPdfController::class, 'show'])->name('claims.pdf');
+    Route::get('/claims/{claim}/package', [ClaimPdfController::class, 'package'])->name('claims.package');
 
     Route::get('/evidence/{evidence}', [EvidenceController::class, 'show'])->name('evidence.show');
 });

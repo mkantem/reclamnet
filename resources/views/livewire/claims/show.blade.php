@@ -13,14 +13,27 @@
                 · {{ $claim->period_start->format('Y-m-d H:i') }} to {{ $claim->period_end->format('Y-m-d H:i') }}
             </p>
         </div>
+        @php($altLocale = app()->getLocale() === 'fr' ? 'en' : 'fr')
         <div class="dashboard-header-actions">
-            <a class="button button-primary" href="{{ route('claims.pdf', $claim) }}">Export PDF dossier</a>
+            <a class="button button-primary" href="{{ route('claims.pdf', $claim) }}">Export PDF</a>
+            <a class="button button-secondary" href="{{ route('claims.pdf', ['claim' => $claim, 'lang' => $altLocale]) }}">PDF ({{ strtoupper($altLocale) }})</a>
+            <a class="button button-secondary" href="{{ route('claims.package', $claim) }}">Download ZIP</a>
             @if ($claim->status === 'draft')
                 <button class="button button-secondary" type="button" wire:click="recalculate">Refresh from outages</button>
+                <button
+                    class="button button-danger"
+                    type="button"
+                    wire:click="deleteClaim"
+                    wire:confirm="Delete this draft claim?"
+                >
+                    Delete draft
+                </button>
             @endif
             <a class="button button-quiet" href="{{ route('claims.index') }}">All claims</a>
         </div>
     </header>
+
+    @error('claimDelete') <p class="field-error">{{ $message }}</p> @enderror
 
     @if ($flashMessage !== '')
         <p class="status-banner" role="status">{{ $flashMessage }}</p>

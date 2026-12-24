@@ -2,11 +2,12 @@
 @use(App\Models\Outage)
 @use(App\Support\Duration)
 @use(App\Support\Money)
+@php($lang = $locale ?? app()->getLocale())
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ $lang }}">
     <head>
         <meta charset="utf-8">
-        <title>Reclamation Dossier #{{ $claim->id }}</title>
+        <title>{{ __('reclamation.doc_title', ['id' => $claim->id]) }}</title>
         <style>
             @page {
                 margin: 18mm 16mm;
@@ -195,47 +196,54 @@
         @php($subscription = $claim->subscription)
         @php($provider = $subscription->provider)
         @php($currency = $subscription->currency)
-        @php($statusLabel = Claim::STATUSES[$claim->status] ?? ucfirst(str_replace('_', ' ', $claim->status)))
+        @php($statusLabel = __('reclamation.statuses.'.$claim->status) !== 'reclamation.statuses.'.$claim->status ? __('reclamation.statuses.'.$claim->status) : (Claim::STATUSES[$claim->status] ?? ucfirst(str_replace('_', ' ', $claim->status))))
+        @php($unitLabel = __('reclamation.units.'.$summary['credit_unit']))
+        @php($roundingLabel = __('reclamation.roundings.'.$summary['rounding']))
+        @php($fullDaysText = $summary['full_recorded_days'] === 1 ? __('reclamation.full_day_singular', ['count' => 1]) : __('reclamation.full_day_plural', ['count' => $summary['full_recorded_days']]))
+        @php($recordedFormatted = Duration::formatDays($summary['total_recorded_minutes'], $lang))
+        @php($eligibleFormatted = Duration::formatDays($summary['total_eligible_minutes'], $lang))
+        @php($billableFormatted = Duration::formatUnits($summary['billable_units'], $summary['credit_unit'], $lang))
+        @php($requestedFormatted = $claim->requested_minor === null ? Money::format($summary['calculated_deduction_minor'], $currency) : Money::format($claim->requested_minor, $currency))
 
         <div class="header">
-            <div class="eyebrow">Service Outage Reclamation &amp; Bill Fee Deduction Request</div>
-            <h1>Outage Reclamation Dossier — Claim #{{ $claim->id }}</h1>
+            <div class="eyebrow">{{ __('reclamation.eyebrow') }}</div>
+            <h1>{{ __('reclamation.heading', ['id' => $claim->id]) }}</h1>
             <p class="muted">
-                Generated on {{ $generatedAt->format('Y-m-d H:i') }} ({{ $subscription->time_zone }})
-                · Status: <strong>{{ $statusLabel }}</strong>
+                {{ __('reclamation.generated_on', ['date' => $generatedAt->format('Y-m-d H:i'), 'tz' => $subscription->time_zone]) }}
+                · {{ __('reclamation.status') }}: <strong>{{ $statusLabel }}</strong>
                 @if ($claim->provider_reference)
-                    · Provider reference: <strong>{{ $claim->provider_reference }}</strong>
+                    · {{ __('reclamation.provider_reference') }}: <strong>{{ $claim->provider_reference }}</strong>
                 @endif
             </p>
         </div>
 
         <table class="meta-table">
             <tr>
-                <td class="meta-label">Subscriber / Household</td>
+                <td class="meta-label">{{ __('reclamation.subscriber_household') }}</td>
                 <td>
-                    {{ $subscription->household?->user?->name ?? $subscription->household?->name ?? 'Subscriber' }}
+                    {{ $subscription->household?->user?->name ?? $subscription->household?->name ?? __('reclamation.subscriber_fallback') }}
                     @if ($subscription->household?->user?->email)
                         ({{ $subscription->household->user->email }})
                     @endif
                 </td>
-                <td class="meta-label">Provider</td>
+                <td class="meta-label">{{ __('reclamation.provider') }}</td>
                 <td>{{ $provider->name }} ({{ $provider->country_code }})</td>
             </tr>
             <tr>
-                <td class="meta-label">Subscription</td>
+                <td class="meta-label">{{ __('reclamation.subscription') }}</td>
                 <td>{{ $subscription->name }}</td>
-                <td class="meta-label">Account Reference</td>
+                <td class="meta-label">{{ __('reclamation.account_reference') }}</td>
                 <td>{{ $subscription->account_reference }}</td>
             </tr>
             <tr>
-                <td class="meta-label">Monthly Fee</td>
+                <td class="meta-label">{{ __('reclamation.monthly_fee') }}</td>
                 <td>{{ Money::format($subscription->monthly_price_minor, $currency) }} ({{ $subscription->billing_cycle }})</td>
-                <td class="meta-label">Claimed Period</td>
-                <td>{{ $claim->period_start->format('Y-m-d H:i') }} to {{ $claim->period_end->format('Y-m-d H:i') }} ({{ $summary['period_days'] }} days)</td>
+                <td class="meta-label">{{ __('reclamation.claimed_period') }}</td>
+                <td>{{ __('reclamation.period_range', ['start' => $claim->period_start->format('Y-m-d H:i'), 'end' => $claim->period_end->format('Y-m-d H:i'), 'days' => $summary['period_days']]) }}</td>
             </tr>
             @if ($subscription->household?->phone || $subscription->household?->address)
                 <tr>
-                    <td class="meta-label">Subscriber Contact</td>
+                    <td class="meta-label">{{ __('reclamation.subscriber_contact') }}</td>
                     <td colspan="3">
                         {{ implode(' · ', array_filter([$subscription->household?->phone, $subscription->household?->address])) }}
                     </td>
@@ -243,7 +251,7 @@
             @endif
             @if (! empty($provider->contacts))
                 <tr>
-                    <td class="meta-label">Provider Contact</td>
+                    <td class="meta-label">{{ __('reclamation.provider_contact') }}</td>
                     <td colspan="3">
                         {{ implode(' · ', array_filter([$provider->contacts['telephone'] ?? null, $provider->contacts['email'] ?? null, $provider->website ?? null])) }}
                     </td>
@@ -254,75 +262,85 @@
         <table class="kpi-table">
             <tr>
                 <td>
-                    <div class="kpi-title">Recorded Outages</div>
+                    <div class="kpi-title">{{ __('reclamation.kpi_outages') }}</div>
                     <div class="kpi-value">{{ $summary['outage_count'] }}</div>
-                    <div class="muted">{{ $summary['restored_outage_count'] }} restored, {{ $summary['open_outage_count'] }} ongoing</div>
+                    <div class="muted">{{ __('reclamation.kpi_outages_detail', ['restored' => $summary['restored_outage_count'], 'open' => $summary['open_outage_count']]) }}</div>
                 </td>
                 <td>
-                    <div class="kpi-title">Total Recorded Downtime</div>
-                    <div class="kpi-value">{{ $summary['full_recorded_days'] }} {{ $summary['full_recorded_days'] === 1 ? 'full day' : 'full days' }}</div>
-                    <div class="muted">{{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['coverage_percent'] }}% of period)</div>
+                    <div class="kpi-title">{{ __('reclamation.kpi_downtime') }}</div>
+                    <div class="kpi-value">{{ $fullDaysText }}</div>
+                    <div class="muted">{{ __('reclamation.coverage_of_period', ['formatted' => $recordedFormatted, 'percent' => $summary['coverage_percent']]) }}</div>
                 </td>
                 <td>
-                    <div class="kpi-title">Requested Bill Deduction</div>
-                    <div class="kpi-value">
-                        {{ $claim->requested_minor === null ? Money::format($summary['calculated_deduction_minor'], $currency) : Money::format($claim->requested_minor, $currency) }}
-                    </div>
+                    <div class="kpi-title">{{ __('reclamation.kpi_deduction') }}</div>
+                    <div class="kpi-value">{{ $requestedFormatted }}</div>
                     <div class="muted">
-                        Policy ({{ ucfirst($summary['credit_unit']) }} {{ ucfirst($summary['rounding']) }}):
-                        {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }} =
-                        {{ Money::format($summary['calculated_deduction_minor'], $currency) }}
+                        {{ __('reclamation.policy_calc_line', [
+                            'unit' => $unitLabel,
+                            'rounding' => $roundingLabel,
+                            'billable' => $billableFormatted,
+                            'amount' => Money::format($summary['calculated_deduction_minor'], $currency),
+                        ]) }}
                     </div>
                 </td>
                 <td>
-                    <div class="kpi-title">Supporting Records</div>
-                    <div class="kpi-value">{{ $summary['evidence_count'] }} files</div>
-                    <div class="muted">{{ $summary['contact_count'] }} provider contacts</div>
+                    <div class="kpi-title">{{ __('reclamation.kpi_records') }}</div>
+                    <div class="kpi-value">{{ __('reclamation.files_count', ['count' => $summary['evidence_count']]) }}</div>
+                    <div class="muted">{{ __('reclamation.contacts_count', ['count' => $summary['contact_count']]) }}</div>
                 </td>
             </tr>
         </table>
 
         @if ($summary['meets_full_month_threshold'])
             <div class="banner">
-                <strong>Full-Month / 30-Day Threshold Reached:</strong>
-                Recorded downtime covers {{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['full_recorded_days'] }} full days · {{ $summary['coverage_percent'] }}% of the claimed period).
-                Full monthly fee deduction of <strong>{{ Money::format($subscription->monthly_price_minor, $currency) }}</strong> is eligible once outages are restored.
+                <strong>{{ __('reclamation.full_month_title') }}</strong>
+                {{ __('reclamation.full_month_body', [
+                    'formatted' => $recordedFormatted,
+                    'full_days' => $fullDaysText,
+                    'percent' => $summary['coverage_percent'],
+                    'amount' => Money::format($subscription->monthly_price_minor, $currency),
+                ]) }}
             </div>
         @endif
 
-        <h2>1. Recorded Outage Periods ({{ $summary['outage_count'] }})</h2>
+        <h2>{{ __('reclamation.section_outages', ['count' => $summary['outage_count']]) }}</h2>
 
         @if ($summary['outages'] === [])
-            <p class="muted">No outage periods were recorded inside this date range.</p>
+            <p class="muted">{{ __('reclamation.no_outages') }}</p>
         @else
             <table class="data-table">
                 <thead>
                     <tr>
                         <th>#</th>
-                        <th>Started</th>
-                        <th>Reported</th>
-                        <th>Restored</th>
-                        <th class="num">Recorded</th>
-                        <th class="num">Eligible</th>
-                        <th>Cause &amp; Status</th>
-                        <th class="num">Calculated Credit</th>
+                        <th>{{ __('reclamation.col_started') }}</th>
+                        <th>{{ __('reclamation.col_reported') }}</th>
+                        <th>{{ __('reclamation.col_restored') }}</th>
+                        <th class="num">{{ __('reclamation.col_recorded') }}</th>
+                        <th class="num">{{ __('reclamation.col_eligible') }}</th>
+                        <th>{{ __('reclamation.col_cause_status') }}</th>
+                        <th class="num">{{ __('reclamation.col_credit') }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($summary['outages'] as $index => $entry)
                         @php($outage = $entry['outage'])
                         @php($classification = Outage::normalizeClassification($outage->classification))
+                        @php($causeKey = $classification ? 'reclamation.classifications.'.$classification : null)
+                        @php($causeText = $causeKey && __($causeKey) !== $causeKey ? __($causeKey) : ($outage->classification ?: __('reclamation.not_classified')))
+                        @php($reasonCode = $entry['result']->reason)
+                        @php($reasonKey = $reasonCode ? 'reclamation.ineligible_reasons.'.$reasonCode : null)
+                        @php($reasonText = $reasonKey && __($reasonKey) !== $reasonKey ? __($reasonKey) : ($entry['ineligible_label'] ?? __('reclamation.ineligible')))
                         <tr>
                             <td>{{ $index + 1 }}</td>
                             <td>{{ $outage->started_at->format('Y-m-d H:i') }}</td>
                             <td>{{ $outage->reported_at ? $outage->reported_at->format('Y-m-d H:i') : '—' }}</td>
-                            <td>{{ $outage->restored_at ? $outage->restored_at->format('Y-m-d H:i') : 'Ongoing' }}</td>
-                            <td class="num">{{ Duration::formatDays($entry['recorded_minutes']) }}</td>
-                            <td class="num">{{ Duration::formatDays($entry['result']->eligibleMinutes) }}</td>
+                            <td>{{ $outage->restored_at ? $outage->restored_at->format('Y-m-d H:i') : __('reclamation.ongoing') }}</td>
+                            <td class="num">{{ Duration::formatDays($entry['recorded_minutes'], $lang) }}</td>
+                            <td class="num">{{ Duration::formatDays($entry['result']->eligibleMinutes, $lang) }}</td>
                             <td>
-                                <strong>{{ Outage::CLASSIFICATIONS[$classification] ?? ($outage->classification ?: 'Not classified') }}</strong><br>
+                                <strong>{{ $causeText }}</strong><br>
                                 <span class="badge {{ $entry['result']->eligible ? 'badge-ok' : 'badge-warn' }}">
-                                    {{ $entry['result']->eligible ? 'Eligible' : ($entry['ineligible_label'] ?? 'Ineligible') }}
+                                    {{ $entry['result']->eligible ? __('reclamation.eligible') : $reasonText }}
                                 </span>
                                 @if ($outage->notes)
                                     <br><span class="muted">{{ $outage->notes }}</span>
@@ -334,29 +352,29 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="4">Cumulative Period Total ({{ ucfirst($summary['credit_unit']) }} · {{ ucfirst($summary['rounding']) }})</td>
-                        <td class="num">{{ Duration::formatDays($summary['total_recorded_minutes']) }}</td>
-                        <td class="num">{{ Duration::formatDays($summary['total_eligible_minutes']) }}</td>
-                        <td>Billable: {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }}</td>
+                        <td colspan="4">{{ __('reclamation.cumulative_total', ['unit' => $unitLabel, 'rounding' => $roundingLabel]) }}</td>
+                        <td class="num">{{ $recordedFormatted }}</td>
+                        <td class="num">{{ $eligibleFormatted }}</td>
+                        <td>{{ __('reclamation.billable_label', ['billable' => $billableFormatted]) }}</td>
                         <td class="num">{{ Money::format($summary['calculated_deduction_minor'], $currency) }}</td>
                     </tr>
                 </tfoot>
             </table>
         @endif
 
-        <h2>2. Customer-Service Follow-Up &amp; Ticket Log ({{ count($contacts) }})</h2>
+        <h2>{{ __('reclamation.section_contacts', ['count' => count($contacts)]) }}</h2>
 
         @if ($contacts === [])
-            <p class="muted">No customer-service contacts were logged for these outages.</p>
+            <p class="muted">{{ __('reclamation.no_contacts') }}</p>
         @else
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Outage</th>
-                        <th>Date / Time</th>
-                        <th>Channel</th>
-                        <th>Ticket Ref.</th>
-                        <th>Summary</th>
+                        <th>{{ __('reclamation.col_outage') }}</th>
+                        <th>{{ __('reclamation.col_datetime') }}</th>
+                        <th>{{ __('reclamation.col_channel') }}</th>
+                        <th>{{ __('reclamation.col_ticket') }}</th>
+                        <th>{{ __('reclamation.col_summary') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -366,28 +384,28 @@
                             <td>{{ $contact['occurred_at']->format('Y-m-d H:i') }}</td>
                             <td>{{ $contact['channel'] }}</td>
                             <td>{{ $contact['ticket_reference'] ?: '—' }}</td>
-                            <td>{{ $contact['summary'] ?: ($contact['contacted'] ? 'Customer service contacted.' : 'Attempt logged.') }}</td>
+                            <td>{{ $contact['summary'] ?: ($contact['contacted'] ? __('reclamation.contacted_default') : __('reclamation.attempt_default')) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         @endif
 
-        <h2>3. Supporting Evidence Inventory ({{ count($evidenceEntries) }})</h2>
+        <h2>{{ __('reclamation.section_evidence', ['count' => count($evidenceEntries)]) }}</h2>
 
         @if ($evidenceEntries === [])
-            <p class="muted">No evidence files were attached to the outages in this period.</p>
+            <p class="muted">{{ __('reclamation.no_evidence') }}</p>
         @else
             <table class="data-table">
                 <thead>
                     <tr>
                         <th>#</th>
-                        <th>Outage</th>
-                        <th>File Name</th>
-                        <th>Type</th>
-                        <th>Captured At</th>
-                        <th class="num">Size</th>
-                        <th>Note</th>
+                        <th>{{ __('reclamation.col_outage') }}</th>
+                        <th>{{ __('reclamation.col_filename') }}</th>
+                        <th>{{ __('reclamation.col_type') }}</th>
+                        <th>{{ __('reclamation.col_captured') }}</th>
+                        <th class="num">{{ __('reclamation.col_size') }}</th>
+                        <th>{{ __('reclamation.col_note') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -410,9 +428,9 @@
                 @if ($item['data_uri'] !== null)
                     @php($ev = $item['evidence'])
                     <div class="evidence-figure">
-                        <strong>Evidence #{{ $i + 1 }} — {{ $ev->original_name }}</strong>
+                        <strong>{{ __('reclamation.evidence_figure_title', ['number' => $i + 1, 'name' => $ev->original_name]) }}</strong>
                         <span class="muted">
-                            (Outage #{{ $item['outage_number'] }} · Captured {{ ($ev->captured_at ?? $ev->created_at)->format('Y-m-d H:i') }})
+                            {{ __('reclamation.evidence_figure_meta', ['outage' => $item['outage_number'], 'date' => ($ev->captured_at ?? $ev->created_at)->format('Y-m-d H:i')]) }}
                         </span>
                         @if ($ev->note)
                             <p class="muted">{{ $ev->note }}</p>
@@ -424,35 +442,38 @@
         @endif
 
         <div class="notice-box">
-            <strong>Formal Billing Deduction Request</strong>
+            <strong>{{ __('reclamation.notice_title') }}</strong>
             <p style="margin-top: 4px;">
-                Based on the {{ $summary['outage_count'] }} recorded service interruption(s) totaling
-                {{ Duration::formatDays($summary['total_recorded_minutes']) }} ({{ $summary['full_recorded_days'] }} full days;
-                {{ Duration::formatUnits($summary['billable_units'], $summary['credit_unit']) }} billable under the provider policy)
-                between {{ $claim->period_start->format('Y-m-d H:i') }} and {{ $claim->period_end->format('Y-m-d H:i') }}
-                for account <strong>{{ $subscription->account_reference }}</strong>, I formally request the billing and recovery service of
-                <strong>{{ $provider->name }}</strong> to deduct
-                <strong>{{ $claim->requested_minor === null ? Money::format($summary['calculated_deduction_minor'], $currency) : Money::format($claim->requested_minor, $currency) }}</strong>
-                from my bill.
+                {{ __('reclamation.notice_body', [
+                    'count' => $summary['outage_count'],
+                    'formatted' => $recordedFormatted,
+                    'full_days' => $fullDaysText,
+                    'billable' => $billableFormatted,
+                    'start' => $claim->period_start->format('Y-m-d H:i'),
+                    'end' => $claim->period_end->format('Y-m-d H:i'),
+                    'account' => $subscription->account_reference,
+                    'provider' => $provider->name,
+                    'amount' => $requestedFormatted,
+                ]) }}
             </p>
             @if ($claim->notes)
-                <p><strong>Subscriber notes:</strong> {{ $claim->notes }}</p>
+                <p><strong>{{ __('reclamation.subscriber_notes') }}</strong> {{ $claim->notes }}</p>
             @endif
             @if ($claim->approved_minor !== null || $claim->applied_minor !== null)
                 <p>
                     @if ($claim->approved_minor !== null)
-                        <strong>Approved deduction:</strong> {{ Money::format($claim->approved_minor, $currency) }}
+                        <strong>{{ __('reclamation.approved_deduction') }}</strong> {{ Money::format($claim->approved_minor, $currency) }}
                     @endif
                     @if ($claim->applied_minor !== null)
-                        · <strong>Applied to bill:</strong> {{ Money::format($claim->applied_minor, $currency) }}
+                        · <strong>{{ __('reclamation.applied_to_bill') }}</strong> {{ Money::format($claim->applied_minor, $currency) }}
                     @endif
                 </p>
             @endif
 
             <table class="signature-table">
                 <tr>
-                    <td>Subscriber signature &amp; date</td>
-                    <td>Provider recovery service acknowledgement</td>
+                    <td>{{ __('reclamation.sig_subscriber') }}</td>
+                    <td>{{ __('reclamation.sig_provider') }}</td>
                 </tr>
             </table>
         </div>

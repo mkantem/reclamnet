@@ -60,9 +60,23 @@
             </div>
         </section>
 
-        <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="save">
-            <span wire:loading.remove wire:target="save">Save subscription</span>
-            <span wire:loading wire:target="save">Saving…</span>
-        </button>
+        @error('subscriptionDelete') <p class="field-error">{{ $message }}</p> @enderror
+
+        <div class="card-actions">
+            <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="save">
+                <span wire:loading.remove wire:target="save">Save subscription</span>
+                <span wire:loading wire:target="save">Saving…</span>
+            </button>
+            @if ($subscription?->exists)
+                <button
+                    class="button button-danger"
+                    type="button"
+                    wire:click="deleteSubscription"
+                    wire:confirm="Delete this subscription and its outages?"
+                >
+                    Delete subscription
+                </button>
+            @endif
+        </div>
     </form>
 </section>

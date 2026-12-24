@@ -2,12 +2,15 @@
 
 namespace App\Livewire\Subscriptions;
 
+use App\Models\Evidence;
 use App\Models\Provider;
 use App\Models\Subscription;
 use App\Services\CurrentHousehold;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -99,6 +102,39 @@ class SubscriptionForm extends Component
                 'monitor_enabled' => $data['monitorEnabled'],
             ])->save();
         });
+
+        $this->redirectRoute('subscriptions.index', navigate: true);
+    }
+
+    public function deleteSubscription(): void
+    {
+        if (! $this->subscription?->exists) {
+            return;
+        }
+
+        $subscription = app(CurrentHousehold::class)->subscription($this->subscription->id);
+
+        if ($subscription->claims()->exists()) {
+            throw ValidationException::withMessages([
+                'subscriptionDelete' => 'Cannot delete a subscription that has recorded claims.',
+            ]);
+        }
+
+        $evidencePaths = Evidence::query()
+            ->whereHas('outage', fn (Builder $query) => $query->where('subscription_id', $subscription->id))
+            ->pluck('stored_name')
+            ->all();
+
+        DB::transaction(function () use ($subscription): void {
+            $subscription->delete();
+        });
+
+        $disk = Storage::disk('evidence');
+        foreach ($evidencePaths as $path) {
+            if (is_string($path) && Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
+                $disk->delete($path);
+            }
+        }
 
         $this->redirectRoute('subscriptions.index', navigate: true);
     }
