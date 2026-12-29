@@ -1,18 +1,18 @@
 <section class="page">
     <header class="page-header">
         <div>
-            <h1>Outage: {{ $outage->subscription->name }}</h1>
-            <p>Document restoration, provider follow-up, and private evidence.</p>
+            <h1>{{ __('Outage') }}: {{ $outage->subscription->name }}</h1>
+            <p>{{ __('Document restoration, provider follow-up, and private evidence.') }}</p>
         </div>
         <div class="dashboard-header-actions">
-            <a class="button button-secondary" href="{{ route('outages.edit', $outage) }}">Edit outage</a>
+            <a class="button button-secondary" href="{{ route('outages.edit', $outage) }}">{{ __('Edit outage') }}</a>
             <button
                 class="button button-danger"
                 type="button"
                 wire:click="deleteOutage"
-                wire:confirm="Delete this outage and its uploaded evidence files?"
+                wire:confirm="{{ __('Delete this outage and its uploaded evidence files?') }}"
             >
-                Delete outage
+                {{ __('Delete outage') }}
             </button>
         </div>
     </header>
@@ -20,34 +20,34 @@
     @error('outageDelete') <p class="field-error">{{ $message }}</p> @enderror
 
     <section class="form-section">
-        <h2>Outage summary</h2>
+        <h2>{{ __('Outage summary') }}</h2>
         <dl class="metadata-list">
-            <dt>Provider</dt>
+            <dt>{{ __('Provider') }}</dt>
             <dd>{{ $outage->subscription->provider->name }}</dd>
-            <dt>Started</dt>
+            <dt>{{ __('Started') }}</dt>
             <dd>{{ $outage->started_at->format('Y-m-d H:i') }}</dd>
             @if ($outage->reported_at !== null)
-                <dt>First reported to provider</dt>
+                <dt>{{ __('First reported to provider') }}</dt>
                 <dd>{{ $outage->reported_at->format('Y-m-d H:i') }}</dd>
             @endif
-            <dt>Status</dt>
-            <dd><span class="badge">{{ ucfirst($outage->status) }}</span></dd>
+            <dt>{{ __('Status') }}</dt>
+            <dd><span class="badge">{{ __(ucfirst($outage->status)) }}</span></dd>
         </dl>
     </section>
 
     @if (! $outage->restored_at)
         <section class="form-section">
-            <h2>Restoration</h2>
+            <h2>{{ __('Restoration') }}</h2>
             <form wire:submit="restore">
                 <div class="form-grid">
                     <div class="field">
-                        <label>Restored <input wire:model="restoredAt" type="datetime-local"></label>
+                        <label>{{ __('Restored') }} <input wire:model="restoredAt" type="datetime-local"></label>
                         @error('restoredAt') <p class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field field-full">
                         <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="restore">
-                            <span wire:loading.remove wire:target="restore">Mark restored</span>
-                            <span wire:loading wire:target="restore">Saving…</span>
+                            <span wire:loading.remove wire:target="restore">{{ __('Mark restored') }}</span>
+                            <span wire:loading wire:target="restore">{{ __('Saving…') }}</span>
                         </button>
                     </div>
                 </div>
@@ -56,33 +56,33 @@
     @endif
 
     <section class="form-section">
-        <h2>Customer-service follow-up</h2>
+        <h2>{{ __('Customer-service follow-up') }}</h2>
         <form wire:submit="addContact">
             <div class="form-grid">
                 <div class="field">
-                    <label>When <input wire:model="contactOccurredAt" type="datetime-local"></label>
+                    <label>{{ __('When') }} <input wire:model="contactOccurredAt" type="datetime-local"></label>
                     @error('contactOccurredAt') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Channel <input wire:model="contactChannel" type="text"></label>
+                    <label>{{ __('Channel') }} <input wire:model="contactChannel" type="text"></label>
                     @error('contactChannel') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label><input wire:model="contacted" type="checkbox"> Contacted customer service</label>
+                    <label><input wire:model="contacted" type="checkbox"> {{ __('Contacted customer service') }}</label>
                     @error('contacted') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Ticket number <input wire:model="ticketReference" type="text"></label>
+                    <label>{{ __('Ticket number') }} <input wire:model="ticketReference" type="text"></label>
                     @error('ticketReference') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
-                    <label>Notes <textarea wire:model="contactSummary"></textarea></label>
+                    <label>{{ __('Notes') }} <textarea wire:model="contactSummary"></textarea></label>
                     @error('contactSummary') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
                     <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="addContact">
-                        <span wire:loading.remove wire:target="addContact">Add follow-up</span>
-                        <span wire:loading wire:target="addContact">Saving…</span>
+                        <span wire:loading.remove wire:target="addContact">{{ __('Add follow-up') }}</span>
+                        <span wire:loading wire:target="addContact">{{ __('Saving…') }}</span>
                     </button>
                 </div>
             </div>
@@ -105,9 +105,9 @@
                             class="button button-quiet"
                             type="button"
                             wire:click="deleteContact({{ $contact->id }})"
-                            wire:confirm="Remove this customer-service follow-up entry?"
+                            wire:confirm="{{ __('Remove this customer-service follow-up entry?') }}"
                         >
-                            Remove
+                            {{ __('Remove') }}
                         </button>
                     </article>
                 @endforeach
@@ -116,25 +116,25 @@
     </section>
 
     <section class="form-section">
-        <h2>Private evidence</h2>
+        <h2>{{ __('Private evidence') }}</h2>
         <form wire:submit="addEvidence" enctype="multipart/form-data">
             <div class="form-grid">
                 <div class="field field-full">
-                    <label>File <input wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
+                    <label>{{ __('File') }} <input wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
                     @error('evidenceFile') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <label>Captured at <input wire:model="evidenceCapturedAt" type="datetime-local"></label>
+                    <label>{{ __('Captured at') }} <input wire:model="evidenceCapturedAt" type="datetime-local"></label>
                     @error('evidenceCapturedAt') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
-                    <label>Note <textarea wire:model="evidenceNote"></textarea></label>
+                    <label>{{ __('Note') }} <textarea wire:model="evidenceNote"></textarea></label>
                     @error('evidenceNote') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
                     <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="addEvidence">
-                        <span wire:loading.remove wire:target="addEvidence">Add evidence</span>
-                        <span wire:loading wire:target="addEvidence">Uploading…</span>
+                        <span wire:loading.remove wire:target="addEvidence">{{ __('Add evidence') }}</span>
+                        <span wire:loading wire:target="addEvidence">{{ __('Uploading…') }}</span>
                     </button>
                 </div>
             </div>
@@ -150,14 +150,14 @@
                                 </p>
                             </div>
                             <div class="dashboard-header-actions">
-                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">Download</a>
+                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">{{ __('Download') }}</a>
                                 <button
                                     class="button button-quiet"
                                     type="button"
                                     wire:click="deleteEvidence({{ $evidence->id }})"
-                                    wire:confirm="Permanently delete this evidence file?"
+                                    wire:confirm="{{ __('Permanently delete this evidence file?') }}"
                                 >
-                                    Remove
+                                    {{ __('Remove') }}
                                 </button>
                             </div>
                         </article>
@@ -168,10 +168,10 @@
     </section>
 
     <section class="card">
-        <h2>Audit timeline</h2>
+        <h2>{{ __('Audit timeline') }}</h2>
         <ol class="timeline">
             @foreach ($timeline as $event)
-                <li><time>{{ $event['occurred_at']->format('Y-m-d H:i') }}</time> — <strong>{{ $event['label'] }}</strong>@if ($event['detail'] !== '') — {{ $event['detail'] }}@endif</li>
+                <li><time>{{ $event['occurred_at']->format('Y-m-d H:i') }}</time> — <strong>{{ __($event['label']) }}</strong>@if ($event['detail'] !== '') — {{ $event['detail'] }}@endif</li>
             @endforeach
         </ol>
     </section>

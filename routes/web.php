@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\ClaimPdfController;
 use App\Http\Controllers\EvidenceController;
+use App\Http\Controllers\LocaleController;
 use App\Livewire\Account\Settings as AccountSettings;
 use App\Livewire\Auth\ForgotPassword;
 use App\Livewire\Auth\Login;
@@ -20,6 +21,8 @@ use App\Livewire\Providers\ProviderForm;
 use App\Livewire\Subscriptions\Index as SubscriptionIndex;
 use App\Livewire\Subscriptions\SubscriptionForm;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/locale', [LocaleController::class, 'update'])->name('locale.switch');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');

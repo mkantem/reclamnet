@@ -5,16 +5,16 @@
 <section class="page dashboard-page">
     <header class="page-header dashboard-header">
         <div>
-            <p class="dashboard-eyebrow">Operational overview</p>
-            <h1>Dashboard</h1>
-            <p>Monitor service health, downtime, and compensation activity.</p>
+            <p class="dashboard-eyebrow">{{ __('Operational overview') }}</p>
+            <h1>{{ __('Dashboard') }}</h1>
+            <p>{{ __('Monitor service health, downtime, and compensation activity.') }}</p>
         </div>
         <div class="dashboard-header-actions">
             @if ($hasSubscriptions)
-                <a class="button button-primary" href="{{ route('outages.create') }}">Record outage</a>
-                <a class="button button-secondary" href="{{ route('subscriptions.create') }}">Add subscription</a>
+                <a class="button button-primary" href="{{ route('outages.create') }}">{{ __('Record outage') }}</a>
+                <a class="button button-secondary" href="{{ route('subscriptions.create') }}">{{ __('Add subscription') }}</a>
             @else
-                <a class="button button-primary" href="{{ route('subscriptions.create') }}">Add your first subscription</a>
+                <a class="button button-primary" href="{{ route('subscriptions.create') }}">{{ __('Add your first subscription') }}</a>
             @endif
         </div>
     </header>
@@ -35,21 +35,21 @@
             @endif
         </div>
         <div class="dashboard-health-copy">
-            <p class="dashboard-eyebrow">Service health</p>
+            <p class="dashboard-eyebrow">{{ __('Service health') }}</p>
             @if (! $hasSubscriptions)
-                <h2 id="service-health-heading">No subscriptions to monitor</h2>
-                <p>Add a subscription to start tracking service health.</p>
+                <h2 id="service-health-heading">{{ __('No subscriptions to monitor') }}</h2>
+                <p>{{ __('Add a subscription to start tracking service health.') }}</p>
             @elseif ($serviceHealth['all_operational'])
-                <h2 id="service-health-heading">All services operational</h2>
-                <p>No active interruption is currently recorded.</p>
+                <h2 id="service-health-heading">{{ __('All services operational') }}</h2>
+                <p>{{ __('No active interruption is currently recorded.') }}</p>
             @else
                 @php($activeOutage = $serviceHealth['primary_outage'])
-                <h2 id="service-health-heading">Service interruption in progress</h2>
+                <h2 id="service-health-heading">{{ __('Service interruption in progress') }}</h2>
                 <p>
                     {{ $activeOutage->subscription->name }} · {{ $activeOutage->subscription->provider->name }}
-                    — ongoing for {{ $activeOutage->started_at->diffForHumans(null, true) }}.
+                    — {{ __('ongoing for :duration.', ['duration' => $activeOutage->started_at->diffForHumans(null, true)]) }}
                     @if ($serviceHealth['active_count'] > 1)
-                        {{ $serviceHealth['active_count'] - 1 }} more active {{ Str::plural('outage', $serviceHealth['active_count'] - 1) }}.
+                        {{ __(':count more active', ['count' => $serviceHealth['active_count'] - 1]) }}
                     @endif
                 </p>
             @endif
@@ -60,69 +60,69 @@
                     class="button button-primary"
                     type="button"
                     wire:click="restoreOutage({{ $serviceHealth['primary_outage']->id }})"
-                    wire:confirm="Mark this active outage as restored right now?"
+                    wire:confirm="{{ __('Mark this active outage as restored right now?') }}"
                 >
-                    Mark restored now
+                    {{ __('Mark restored now') }}
                 </button>
-                <a class="button button-secondary" href="{{ route('outages.show', $serviceHealth['primary_outage']) }}">View active outage</a>
+                <a class="button button-secondary" href="{{ route('outages.show', $serviceHealth['primary_outage']) }}">{{ __('View active outage') }}</a>
             </div>
         @endif
     </section>
 
-    <dl class="dashboard-metrics" aria-label="Last 30 days summary">
+    <dl class="dashboard-metrics" aria-label="{{ __('Last 30 days summary') }}">
         <div class="dashboard-metric">
             <dt>
                 <span class="dashboard-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10v18l-5-3-5 3V3Z" /></svg></span>
-                Active subscriptions
+                {{ __('Active subscriptions') }}
             </dt>
             <dd>{{ $stats['active_subscriptions'] }}</dd>
-            <dd class="dashboard-metric-detail">Services currently tracked</dd>
+            <dd class="dashboard-metric-detail">{{ __('Services currently tracked') }}</dd>
         </div>
         <div class="dashboard-metric">
             <dt>
                 <span class="dashboard-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10m0 5v.01M4.2 20h15.6L12 4 4.2 20Z" /></svg></span>
-                Outages in 30 days
+                {{ __('Outages in 30 days') }}
             </dt>
             <dd>{{ $stats['outages_30d'] }}</dd>
-            <dd class="dashboard-metric-detail">Active and restored incidents</dd>
+            <dd class="dashboard-metric-detail">{{ __('Active and restored incidents') }}</dd>
         </div>
         <div class="dashboard-metric">
             <dt>
                 <span class="dashboard-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
-                Downtime in 30 days
+                {{ __('Downtime in 30 days') }}
             </dt>
-            <dd>{{ $stats['total_outage_days_30d'] }} <small>{{ $stats['total_outage_days_30d'] === 1 ? 'day' : 'days' }}</small></dd>
-            <dd class="dashboard-metric-detail">{{ $stats['total_outage_hours_30d'] }} hrs completed outage duration</dd>
+            <dd>{{ $stats['total_outage_days_30d'] }} <small>{{ $stats['total_outage_days_30d'] === 1 ? __('day') : __('days') }}</small></dd>
+            <dd class="dashboard-metric-detail">{{ __(':hours hrs completed outage duration', ['hours' => $stats['total_outage_hours_30d']]) }}</dd>
         </div>
         <div class="dashboard-metric">
             <dt>
                 <span class="dashboard-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v11H4V7Zm3-3h10v3H7V4Zm2 9h6" /></svg></span>
-                Claim value
+                {{ __('Claim value') }}
             </dt>
             @forelse ($stats['claim_amounts'] as $currency => $amounts)
                 <dd>
                     @if ($amounts['total'] === null)
-                        <span aria-hidden="true">—</span><span class="sr-only">No known total for </span> <small>{{ $currency }}</small>
+                        <span aria-hidden="true">—</span><span class="sr-only">{{ __('No known total for') }} </span> <small>{{ $currency }}</small>
                     @else
                         {{ Money::format($amounts['total'], $currency) }}
                     @endif
                     <span class="dashboard-metric-detail">
-                        {{ $amounts['approved'] === null ? 'No approved amount' : Money::format($amounts['approved'], $currency).' approved' }}
+                        {{ $amounts['approved'] === null ? __('No approved amount') : Money::format($amounts['approved'], $currency).' '.__('approved') }}
                         ·
                         @if ($amounts['pending'] !== null)
-                            {{ Money::format($amounts['pending'], $currency) }} pending
+                            {{ Money::format($amounts['pending'], $currency) }} {{ __('pending') }}
                             @if ($amounts['pending_unknown'])
-                                · Some pending amounts are unknown
+                                · {{ __('Some pending amounts are unknown') }}
                             @endif
                         @elseif ($amounts['pending_unknown'])
-                            Amount not yet set for pending claims
+                            {{ __('Amount not yet set for pending claims') }}
                         @else
-                            No pending claims
+                            {{ __('No pending claims') }}
                         @endif
                     </span>
                 </dd>
             @empty
-                <dd><span aria-hidden="true">—</span> <span class="dashboard-metric-detail">No claims recorded</span></dd>
+                <dd><span aria-hidden="true">—</span> <span class="dashboard-metric-detail">{{ __('No claims recorded') }}</span></dd>
             @endforelse
         </div>
     </dl>
@@ -131,15 +131,15 @@
         <section class="dashboard-panel dashboard-panel-wide" aria-labelledby="recent-outages-heading">
             <header class="dashboard-section-heading">
                 <div>
-                    <p class="dashboard-eyebrow">Activity</p>
-                    <h2 id="recent-outages-heading">Recent outages</h2>
+                    <p class="dashboard-eyebrow">{{ __('Activity') }}</p>
+                    <h2 id="recent-outages-heading">{{ __('Recent outages') }}</h2>
                 </div>
-                <a href="{{ route('outages.index') }}">View all</a>
+                <a href="{{ route('outages.index') }}">{{ __('View all') }}</a>
             </header>
             @if ($recentOutages->isEmpty())
                 <div class="dashboard-empty-compact">
-                    <strong>No outages recorded</strong>
-                    <p>{{ $hasSubscriptions ? 'Your services have a clean history so far.' : 'Add a subscription to start recording outages.' }}</p>
+                    <strong>{{ __('No outages recorded') }}</strong>
+                    <p>{{ $hasSubscriptions ? __('Your services have a clean history so far.') : __('Add a subscription to start recording outages.') }}</p>
                 </div>
             @else
                 <div class="dashboard-list">
@@ -149,12 +149,12 @@
                             <div class="dashboard-list-main">
                                 <div class="dashboard-list-title">
                                     <strong>{{ $outage->subscription->name }}</strong>
-                                    <span class="badge badge-{{ $outage->status === 'restored' ? 'success' : 'warning' }}">{{ ucfirst($outage->status) }}</span>
+                                    <span class="badge badge-{{ $outage->status === 'restored' ? 'success' : 'warning' }}">{{ __(ucfirst($outage->status)) }}</span>
                                 </div>
                                 <p>{{ $outage->subscription->provider->name }} · {{ $outage->started_at->format('M j, Y · H:i') }}</p>
-                                <span>{{ Outage::CLASSIFICATIONS[$classification] ?? (filled($outage->classification) ? $outage->classification : 'Cause not classified') }} · {{ $outage->restored_at ? $outage->started_at->diffForHumans($outage->restored_at, true) : $outage->started_at->diffForHumans(null, true).' ongoing' }}</span>
+                                <span>{{ isset(Outage::CLASSIFICATIONS[$classification]) ? __(Outage::CLASSIFICATIONS[$classification]) : (filled($outage->classification) ? $outage->classification : __('Cause not classified')) }} · {{ $outage->restored_at ? $outage->started_at->diffForHumans($outage->restored_at, true) : $outage->started_at->diffForHumans(null, true).' '.__('ongoing') }}</span>
                             </div>
-                            <a class="button button-quiet" href="{{ route('outages.show', $outage) }}">Details</a>
+                            <a class="button button-quiet" href="{{ route('outages.show', $outage) }}">{{ __('Details') }}</a>
                         </article>
                     @endforeach
                 </div>
@@ -164,17 +164,17 @@
         <section class="dashboard-panel" aria-labelledby="claims-attention-heading">
             <header class="dashboard-section-heading">
                 <div>
-                    <p class="dashboard-eyebrow">Follow-up</p>
-                    <h2 id="claims-attention-heading">Claims requiring attention</h2>
+                    <p class="dashboard-eyebrow">{{ __('Follow-up') }}</p>
+                    <h2 id="claims-attention-heading">{{ __('Claims requiring attention') }}</h2>
                 </div>
-                <a href="{{ route('claims.index') }}">View all</a>
+                <a href="{{ route('claims.index') }}">{{ __('View all') }}</a>
             </header>
             @if ($pendingClaims->isEmpty())
                 <div class="dashboard-empty-compact">
-                    <strong>Nothing waiting</strong>
-                    <p>Claims will appear here after eligible outages are grouped.</p>
+                    <strong>{{ __('Nothing waiting') }}</strong>
+                    <p>{{ __('Claims will appear here after eligible outages are grouped.') }}</p>
                     @if ($hasSubscriptions)
-                        <a class="button button-secondary" href="{{ route('claims.create') }}">New claim</a>
+                        <a class="button button-secondary" href="{{ route('claims.create') }}">{{ __('New claim') }}</a>
                     @endif
                 </div>
             @else
@@ -184,12 +184,12 @@
                             <div class="dashboard-list-main">
                                 <div class="dashboard-list-title">
                                     <strong>{{ $claim->subscription->name }}</strong>
-                                    <span class="badge badge-{{ $claim->status === 'draft' ? 'muted' : 'warning' }}">{{ ucfirst(str_replace('_', ' ', $claim->status)) }}</span>
+                                    <span class="badge badge-{{ $claim->status === 'draft' ? 'muted' : 'warning' }}">{{ __(ucfirst(str_replace('_', ' ', $claim->status))) }}</span>
                                 </div>
                                 <p>{{ $claim->period_start?->format('M j') }} – {{ $claim->period_end?->format('M j, Y') }}</p>
-                                <span>{{ $claim->requested_minor === null ? 'Amount not yet set' : Money::format($claim->requested_minor, $claim->subscription->currency).' requested' }}</span>
+                                <span>{{ $claim->requested_minor === null ? __('Amount not yet set') : Money::format($claim->requested_minor, $claim->subscription->currency).' '.__('requested') }}</span>
                             </div>
-                            <a class="button button-quiet" href="{{ route('claims.show', $claim) }}">Open</a>
+                            <a class="button button-quiet" href="{{ route('claims.show', $claim) }}">{{ __('Open') }}</a>
                         </article>
                     @endforeach
                 </div>
@@ -200,16 +200,16 @@
     <section class="dashboard-panel dashboard-services" aria-labelledby="services-heading">
         <header class="dashboard-section-heading">
             <div>
-                <p class="dashboard-eyebrow">Services</p>
-                <h2 id="services-heading">Your subscriptions</h2>
+                <p class="dashboard-eyebrow">{{ __('Services') }}</p>
+                <h2 id="services-heading">{{ __('Your subscriptions') }}</h2>
             </div>
             @if ($hasSubscriptions)
-                <a href="{{ route('subscriptions.index') }}">Manage</a>
+                <a href="{{ route('subscriptions.index') }}">{{ __('Manage') }}</a>
             @endif
         </header>
         @if ($subscriptions->isEmpty())
             <div class="dashboard-empty-compact">
-                <strong>{{ $hasSubscriptions ? 'No active subscriptions' : 'No subscriptions yet' }}</strong>
+                <strong>{{ $hasSubscriptions ? __('No active subscriptions') : __('No subscriptions yet') }}</strong>
             </div>
         @else
             <div class="dashboard-service-grid">
@@ -222,9 +222,9 @@
                         </div>
                         <div class="dashboard-service-price">
                             <strong>{{ Money::format($subscription->monthly_price_minor, $subscription->currency) }}</strong>
-                            <span>per month</span>
+                            <span>{{ __('per month') }}</span>
                         </div>
-                        <a class="button button-quiet" href="{{ route('subscriptions.edit', $subscription) }}">Manage</a>
+                        <a class="button button-quiet" href="{{ route('subscriptions.edit', $subscription) }}">{{ __('Manage') }}</a>
                     </article>
                 @endforeach
             </div>

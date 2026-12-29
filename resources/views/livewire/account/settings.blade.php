@@ -3,18 +3,18 @@
         <div class="settings-identity">
             <span class="account-avatar account-avatar-lg" aria-hidden="true">{{ $user->initials() }}</span>
             <div>
-                <p class="dashboard-eyebrow">Account settings</p>
+                <p class="dashboard-eyebrow">{{ __('Account settings') }}</p>
                 <h1>{{ $user->name }}</h1>
                 <p>{{ $user->email }}</p>
             </div>
         </div>
         <form method="POST" action="{{ route('logout') }}">
             @csrf
-            <button class="button button-secondary" type="submit">Log out</button>
+            <button class="button button-secondary" type="submit">{{ __('Log out') }}</button>
         </form>
     </header>
 
-    <div class="settings-tabs" role="tablist" aria-label="Account sections">
+    <div class="settings-tabs" role="tablist" aria-label="{{ __('Account sections') }}">
         <button
             class="settings-tab"
             type="button"
@@ -23,7 +23,7 @@
             aria-selected="{{ $activeTab === 'profile' ? 'true' : 'false' }}"
             wire:click="setTab('profile')"
         >
-            Profile &amp; household
+            {{ __('Profile & household') }}
         </button>
         <button
             class="settings-tab"
@@ -33,7 +33,7 @@
             aria-selected="{{ $activeTab === 'appearance' ? 'true' : 'false' }}"
             wire:click="setTab('appearance')"
         >
-            Appearance
+            {{ __('Appearance') }}
         </button>
         <button
             class="settings-tab"
@@ -43,7 +43,7 @@
             aria-selected="{{ $activeTab === 'security' ? 'true' : 'false' }}"
             wire:click="setTab('security')"
         >
-            Security &amp; sessions
+            {{ __('Security & sessions') }}
         </button>
     </div>
 
@@ -52,31 +52,31 @@
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Personal profile</h2>
-                        <p class="field-hint">Your name and email identify your account and appear on exported reclamation dossiers.</p>
+                        <h2>{{ __('Personal profile') }}</h2>
+                        <p class="field-hint">{{ __('Your name and email identify your account and appear on exported reclamation dossiers.') }}</p>
                     </div>
                 </div>
 
                 @if ($profileStatus !== '')
-                    <p class="status-banner" role="status">{{ $profileStatus }}</p>
+                    <p class="status-banner" role="status">{{ __($profileStatus) }}</p>
                 @endif
 
                 <form wire:submit="updateProfile">
                     <div class="form-grid">
                         <div class="field">
-                            <label for="account-name">Full name</label>
+                            <label for="account-name">{{ __('Full name') }}</label>
                             <input id="account-name" wire:model="name" type="text" autocomplete="name" required>
                             @error('name') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="account-email">Email address</label>
+                            <label for="account-email">{{ __('Email address') }}</label>
                             <input id="account-email" wire:model="email" type="email" autocomplete="username" required>
                             @error('email') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field field-full">
                             <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="updateProfile">
-                                <span wire:loading.remove wire:target="updateProfile">Save profile</span>
-                                <span wire:loading wire:target="updateProfile">Saving…</span>
+                                <span wire:loading.remove wire:target="updateProfile">{{ __('Save profile') }}</span>
+                                <span wire:loading wire:target="updateProfile">{{ __('Saving…') }}</span>
                             </button>
                         </div>
                     </div>
@@ -86,24 +86,24 @@
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Household &amp; reclamation details</h2>
-                        <p class="field-hint">Used as subscriber contact details on formal PDF reclamation dossiers.</p>
+                        <h2>{{ __('Household & reclamation details') }}</h2>
+                        <p class="field-hint">{{ __('Used as subscriber contact details on formal PDF reclamation dossiers.') }}</p>
                     </div>
                 </div>
 
                 @if ($householdStatus !== '')
-                    <p class="status-banner" role="status">{{ $householdStatus }}</p>
+                    <p class="status-banner" role="status">{{ __($householdStatus) }}</p>
                 @endif
 
                 <form wire:submit="updateHousehold">
                     <div class="form-grid">
                         <div class="field">
-                            <label for="household-name">Household name</label>
+                            <label for="household-name">{{ __('Household name') }}</label>
                             <input id="household-name" wire:model="householdName" type="text" required>
                             @error('householdName') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="household-timezone">Default time zone</label>
+                            <label for="household-timezone">{{ __('Default time zone') }}</label>
                             <select id="household-timezone" wire:model="householdTimeZone">
                                 @foreach ($timeZones as $tz)
                                     <option value="{{ $tz }}">{{ $tz }}</option>
@@ -112,19 +112,19 @@
                             @error('householdTimeZone') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="household-phone">Subscriber phone <span class="optional">optional</span></label>
+                            <label for="household-phone">{{ __('Subscriber phone') }} <span class="optional">{{ __('optional') }}</span></label>
                             <input id="household-phone" wire:model="householdPhone" type="tel" autocomplete="tel" placeholder="+223 70 00 00 00">
                             @error('householdPhone') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field field-full">
-                            <label for="household-address">Service address <span class="optional">optional</span></label>
-                            <textarea id="household-address" wire:model="householdAddress" placeholder="Neighborhood, street, or residence details for your ISP billing dossier."></textarea>
+                            <label for="household-address">{{ __('Service address') }} <span class="optional">{{ __('optional') }}</span></label>
+                            <textarea id="household-address" wire:model="householdAddress" placeholder="{{ __('Neighborhood, street, or residence details for your ISP billing dossier.') }}"></textarea>
                             @error('householdAddress') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field field-full">
                             <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="updateHousehold">
-                                <span wire:loading.remove wire:target="updateHousehold">Save household details</span>
-                                <span wire:loading wire:target="updateHousehold">Saving…</span>
+                                <span wire:loading.remove wire:target="updateHousehold">{{ __('Save household details') }}</span>
+                                <span wire:loading wire:target="updateHousehold">{{ __('Saving…') }}</span>
                             </button>
                         </div>
                     </div>
@@ -134,18 +134,18 @@
     @elseif ($activeTab === 'appearance')
         <div class="settings-stack" role="tabpanel" aria-labelledby="tab-appearance">
             @if ($appearanceStatus !== '')
-                <p class="status-banner" role="status">{{ $appearanceStatus }}</p>
+                <p class="status-banner" role="status">{{ __($appearanceStatus) }}</p>
             @endif
 
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Theme</h2>
-                        <p class="field-hint">Choose how Connection record looks across your devices. Changes apply immediately.</p>
+                        <h2>{{ __('Theme') }}</h2>
+                        <p class="field-hint">{{ __('Choose how Connection record looks across your devices. Changes apply immediately.') }}</p>
                     </div>
                 </div>
 
-                <div class="choice-card-grid" role="radiogroup" aria-label="Theme preference">
+                <div class="choice-card-grid" role="radiogroup" aria-label="{{ __('Theme preference') }}">
                     @foreach ([
                         'system' => ['System', 'Follows your device light or dark appearance automatically.', 'preview-system'],
                         'light' => ['Light', 'Bright daylight surface with high-contrast slate text.', 'preview-light'],
@@ -166,12 +166,12 @@
                                 </span>
                             </span>
                             <span class="choice-card-title">
-                                <strong>{{ $label }}</strong>
+                                <strong>{{ __($label) }}</strong>
                                 @if ($themePreference === $value)
-                                    <span class="badge">Active</span>
+                                    <span class="badge">{{ __('Active') }}</span>
                                 @endif
                             </span>
-                            <span class="choice-card-desc">{{ $description }}</span>
+                            <span class="choice-card-desc">{{ __($description) }}</span>
                         </button>
                     @endforeach
                 </div>
@@ -180,12 +180,12 @@
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Interface density</h2>
-                        <p class="field-hint">Adjust card spacing and list rhythm to match your screen size.</p>
+                        <h2>{{ __('Interface density') }}</h2>
+                        <p class="field-hint">{{ __('Adjust card spacing and list rhythm to match your screen size.') }}</p>
                     </div>
                 </div>
 
-                <div class="choice-card-grid choice-card-grid-two" role="radiogroup" aria-label="Interface density">
+                <div class="choice-card-grid choice-card-grid-two" role="radiogroup" aria-label="{{ __('Interface density') }}">
                     @foreach ([
                         'comfortable' => ['Comfortable', 'Balanced spacing for desktop and mobile readability.'],
                         'compact' => ['Compact', 'Tighter padding to fit more outages, claims, and metrics on screen.'],
@@ -198,25 +198,26 @@
                             wire:click="setUiDensity('{{ $value }}')"
                         >
                             <span class="choice-card-title">
-                                <strong>{{ $label }}</strong>
+                                <strong>{{ __($label) }}</strong>
                                 @if ($uiDensity === $value)
-                                    <span class="badge">Active</span>
+                                    <span class="badge">{{ __('Active') }}</span>
                                 @endif
                             </span>
-                            <span class="choice-card-desc">{{ $description }}</span>
+                            <span class="choice-card-desc">{{ __($description) }}</span>
                         </button>
                     @endforeach
                 </div>
             </section>
+
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Language &amp; PDF dossier locale</h2>
-                        <p class="field-hint">Choose English or French for navigation and exported PDF reclamation dossiers.</p>
+                        <h2>{{ __('Language & PDF dossier locale') }}</h2>
+                        <p class="field-hint">{{ __('Choose English or French for navigation and exported PDF reclamation dossiers.') }}</p>
                     </div>
                 </div>
 
-                <div class="choice-card-grid choice-card-grid-two" role="radiogroup" aria-label="Language preference">
+                <div class="choice-card-grid choice-card-grid-two" role="radiogroup" aria-label="{{ __('Language preference') }}">
                     @foreach ([
                         'en' => ['English', 'English navigation and reclamation dossiers.'],
                         'fr' => ['Français', 'Navigation en français et dossiers PDF prêts pour les opérateurs francophones (ex. Moov Africa Mali).'],
@@ -231,7 +232,7 @@
                             <span class="choice-card-title">
                                 <strong>{{ $label }}</strong>
                                 @if ($locale === $value)
-                                    <span class="badge">Active</span>
+                                    <span class="badge">{{ __('Active') }}</span>
                                 @endif
                             </span>
                             <span class="choice-card-desc">{{ $description }}</span>
@@ -245,35 +246,35 @@
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Change password</h2>
-                        <p class="field-hint">Use a strong password of at least 8 characters that you do not reuse elsewhere.</p>
+                        <h2>{{ __('Change password') }}</h2>
+                        <p class="field-hint">{{ __('Use a strong password of at least 8 characters that you do not reuse elsewhere.') }}</p>
                     </div>
                 </div>
 
                 @if ($passwordStatus !== '')
-                    <p class="status-banner" role="status">{{ $passwordStatus }}</p>
+                    <p class="status-banner" role="status">{{ __($passwordStatus) }}</p>
                 @endif
 
                 <form wire:submit="updatePassword">
                     <div class="form-grid">
                         <div class="field field-full">
-                            <label for="current-password">Current password</label>
+                            <label for="current-password">{{ __('Current password') }}</label>
                             <input id="current-password" wire:model="currentPassword" type="password" autocomplete="current-password" required>
                             @error('currentPassword') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="new-password">New password</label>
+                            <label for="new-password">{{ __('New password') }}</label>
                             <input id="new-password" wire:model="newPassword" type="password" autocomplete="new-password" required>
                             @error('newPassword') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="new-password-confirmation">Confirm new password</label>
+                            <label for="new-password-confirmation">{{ __('Confirm new password') }}</label>
                             <input id="new-password-confirmation" wire:model="newPassword_confirmation" type="password" autocomplete="new-password" required>
                         </div>
                         <div class="field field-full">
                             <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="updatePassword">
-                                <span wire:loading.remove wire:target="updatePassword">Update password</span>
-                                <span wire:loading wire:target="updatePassword">Updating…</span>
+                                <span wire:loading.remove wire:target="updatePassword">{{ __('Update password') }}</span>
+                                <span wire:loading wire:target="updatePassword">{{ __('Updating…') }}</span>
                             </button>
                         </div>
                     </div>
@@ -283,19 +284,19 @@
             <section class="form-section">
                 <div class="section-header">
                     <div>
-                        <h2>Active browser sessions</h2>
-                        <p class="field-hint">Review where your account is signed in and revoke access on other devices.</p>
+                        <h2>{{ __('Active browser sessions') }}</h2>
+                        <p class="field-hint">{{ __('Review where your account is signed in and revoke access on other devices.') }}</p>
                     </div>
                 </div>
 
                 @if ($sessionsStatus !== '')
-                    <p class="status-banner" role="status">{{ $sessionsStatus }}</p>
+                    <p class="status-banner" role="status">{{ __($sessionsStatus) }}</p>
                 @endif
 
                 @if (! $supportsSessionList)
-                    <p class="field-hint">Session tracking is only available when the database session driver is active.</p>
+                    <p class="field-hint">{{ __('Session tracking is only available when the database session driver is active.') }}</p>
                 @elseif ($sessions === [])
-                    <p class="field-hint">No active database sessions recorded yet.</p>
+                    <p class="field-hint">{{ __('No active database sessions recorded yet.') }}</p>
                 @else
                     <div class="timeline-list session-list">
                         @foreach ($sessions as $session)
@@ -304,10 +305,10 @@
                                     <p class="timeline-title">
                                         {{ $session['device'] }}
                                         @if ($session['is_current'])
-                                            <span class="badge badge-success">This device</span>
+                                            <span class="badge badge-success">{{ __('This device') }}</span>
                                         @endif
                                     </p>
-                                    <p class="timeline-detail">{{ $session['ip_address'] }} · Last active {{ $session['last_active'] }}</p>
+                                    <p class="timeline-detail">{{ $session['ip_address'] }} · {{ __('Last active') }} {{ $session['last_active'] }}</p>
                                 </div>
                             </article>
                         @endforeach
@@ -317,14 +318,14 @@
                 <form wire:submit="logoutOtherSessions" class="card-section">
                     <div class="form-grid">
                         <div class="field">
-                            <label for="sessions-password">Confirm current password to sign out other devices</label>
+                            <label for="sessions-password">{{ __('Confirm current password to sign out other devices') }}</label>
                             <input id="sessions-password" wire:model="sessionsPassword" type="password" autocomplete="current-password" required>
                             @error('sessionsPassword') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field field-full">
                             <button class="button button-secondary" type="submit" wire:loading.attr="disabled" wire:target="logoutOtherSessions">
-                                <span wire:loading.remove wire:target="logoutOtherSessions">Sign out other sessions</span>
-                                <span wire:loading wire:target="logoutOtherSessions">Signing out…</span>
+                                <span wire:loading.remove wire:target="logoutOtherSessions">{{ __('Sign out other sessions') }}</span>
+                                <span wire:loading wire:target="logoutOtherSessions">{{ __('Signing out…') }}</span>
                             </button>
                         </div>
                     </div>
@@ -334,27 +335,27 @@
             <section class="form-section danger-section">
                 <div class="section-header">
                     <div>
-                        <h2>Delete account</h2>
-                        <p class="field-hint">Permanently removes your account, household, providers, subscriptions, outages, claims, and uploaded evidence files. This action cannot be undone.</p>
+                        <h2>{{ __('Delete account') }}</h2>
+                        <p class="field-hint">{{ __('Permanently removes your account, household, providers, subscriptions, outages, claims, and uploaded evidence files. This action cannot be undone.') }}</p>
                     </div>
                 </div>
 
                 <form wire:submit="deleteAccount">
                     <div class="form-grid">
                         <div class="field">
-                            <label for="delete-password">Current password</label>
+                            <label for="delete-password">{{ __('Current password') }}</label>
                             <input id="delete-password" wire:model="deletePassword" type="password" autocomplete="current-password" required>
                             @error('deletePassword') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field">
-                            <label for="delete-confirmation">Type DELETE to confirm</label>
+                            <label for="delete-confirmation">{{ __('Type DELETE to confirm') }}</label>
                             <input id="delete-confirmation" wire:model="deleteConfirmation" type="text" placeholder="DELETE" required>
                             @error('deleteConfirmation') <p class="field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="field field-full">
                             <button class="button button-danger" type="submit" wire:loading.attr="disabled" wire:target="deleteAccount">
-                                <span wire:loading.remove wire:target="deleteAccount">Permanently delete account</span>
-                                <span wire:loading wire:target="deleteAccount">Deleting…</span>
+                                <span wire:loading.remove wire:target="deleteAccount">{{ __('Permanently delete account') }}</span>
+                                <span wire:loading wire:target="deleteAccount">{{ __('Deleting…') }}</span>
                             </button>
                         </div>
                     </div>

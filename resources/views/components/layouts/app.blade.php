@@ -90,6 +90,7 @@
                             @csrf
                             <button class="button button-quiet sidebar-logout" type="submit">{{ __('ui.nav.log_out') }}</button>
                         </form>
+                        <x-locale-switcher />
                     </div>
                 @endauth
 

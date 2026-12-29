@@ -32,10 +32,13 @@ class Register extends Component
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ]);
 
+        $locale = in_array(app()->getLocale(), User::LOCALES, true) ? app()->getLocale() : 'en';
+
         $user = User::create([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => $data['password'],
+            'locale' => $locale,
         ]);
 
         Auth::login($user);
