@@ -9,6 +9,7 @@ use App\Models\ClaimItem;
 use App\Models\Outage;
 use App\Models\Subscription;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -75,6 +76,22 @@ final class ClaimGenerationService
         ];
     }
 
+    /** @return EloquentCollection<int, Claim> */
+    public function overlappingClaims(
+        Subscription $subscription,
+        CarbonImmutable $periodStart,
+        CarbonImmutable $periodEnd,
+        ?int $ignoreClaimId = null,
+    ): EloquentCollection {
+        return $subscription->claims()
+            ->where('status', '!=', 'rejected')
+            ->where('period_start', '<', $periodEnd)
+            ->where('period_end', '>', $periodStart)
+            ->when($ignoreClaimId !== null, fn ($query) => $query->where('id', '!=', $ignoreClaimId))
+            ->orderBy('period_start')
+            ->get();
+    }
+
     /**
      * @return array{
      *     subscription: Subscription,
@@ -88,11 +105,14 @@ final class ClaimGenerationService
      *         result: CompensationResult,
      *         ineligible_label: ?string,
      *         contact_count: int,
-     *         evidence_count: int
+     *         evidence_count: int,
+     *         carried_forward: bool
      *     }>,
      *     outage_count: int,
      *     restored_outage_count: int,
      *     open_outage_count: int,
+     *     carry_forward_outage_count: int,
+     *     carry_forward_minutes: int,
      *     total_recorded_minutes: int,
      *     total_eligible_minutes: int,
      *     full_recorded_days: int,
@@ -115,6 +135,7 @@ final class ClaimGenerationService
         CarbonImmutable $periodStart,
         CarbonImmutable $periodEnd,
         ?CarbonImmutable $referenceNow = null,
+        ?int $forClaimId = null,
     ): array {
         if ($periodEnd->lessThanOrEqualTo($periodStart)) {
             throw new InvalidArgumentException('The claim period end must be after the period start.');
@@ -144,8 +165,72 @@ final class ClaimGenerationService
         $totalEligibleMinutes = 0;
         $restoredCount = 0;
         $openCount = 0;
+        $carryForwardOutageCount = 0;
+        $carryForwardMinutes = 0;
         $contactCount = 0;
         $evidenceCount = 0;
+
+        if ($policy->accumulation === 'carry_forward') {
+            $priorOutages = $subscription->outages()
+                ->whereNotNull('restored_at')
+                ->where('restored_at', '<=', $periodStart)
+                ->whereDoesntHave('claimItems', function ($query) use ($forClaimId): void {
+                    $query->whereHas('claim', function ($claimQuery) use ($forClaimId): void {
+                        $claimQuery->where('status', '!=', 'rejected')
+                            ->when($forClaimId !== null, fn ($q) => $q->where('id', '!=', $forClaimId));
+                    });
+                })
+                ->with([
+                    'contacts' => fn ($query) => $query->orderBy('occurred_at'),
+                    'evidence' => fn ($query) => $query->orderBy('captured_at')->orderBy('id'),
+                ])
+                ->orderBy('started_at')
+                ->get();
+
+            foreach ($priorOutages as $priorOutage) {
+                $priorStart = CarbonImmutable::instance($priorOutage->started_at);
+                $priorEnd = CarbonImmutable::instance($priorOutage->restored_at);
+
+                if ($priorEnd->lessThanOrEqualTo($priorStart)) {
+                    continue;
+                }
+
+                $result = $this->compensationService->calculate(
+                    $priorOutage,
+                    $priorOutage->contacts->first(),
+                    $subscription,
+                    $priorStart,
+                    $priorEnd,
+                );
+
+                if (! $result->eligible || $result->eligibleMinutes <= 0) {
+                    continue;
+                }
+
+                $recordedMinutes = max(0, intdiv($priorEnd->getTimestamp() - $priorStart->getTimestamp(), 60));
+                $carryForwardOutageCount++;
+                $carryForwardMinutes += $result->eligibleMinutes;
+                $restoredCount++;
+                $totalRecordedMinutes += $recordedMinutes;
+                $totalEligibleMinutes += $result->eligibleMinutes;
+
+                $outageContacts = $priorOutage->contacts->count();
+                $outageEvidence = $priorOutage->evidence->count();
+                $contactCount += $outageContacts;
+                $evidenceCount += $outageEvidence;
+
+                $results->push($result);
+                $items[] = [
+                    'outage' => $priorOutage,
+                    'recorded_minutes' => $recordedMinutes,
+                    'result' => $result,
+                    'ineligible_label' => null,
+                    'contact_count' => $outageContacts,
+                    'evidence_count' => $outageEvidence,
+                    'carried_forward' => true,
+                ];
+            }
+        }
 
         foreach ($outages as $outage) {
             $outageStart = CarbonImmutable::instance($outage->started_at);
@@ -192,6 +277,7 @@ final class ClaimGenerationService
                     : (self::INELIGIBLE_LABELS[$result->reason] ?? $result->reason),
                 'contact_count' => $outageContacts,
                 'evidence_count' => $outageEvidence,
+                'carried_forward' => false,
             ];
         }
 
@@ -216,6 +302,8 @@ final class ClaimGenerationService
             'outage_count' => count($items),
             'restored_outage_count' => $restoredCount,
             'open_outage_count' => $openCount,
+            'carry_forward_outage_count' => $carryForwardOutageCount,
+            'carry_forward_minutes' => $carryForwardMinutes,
             'total_recorded_minutes' => $totalRecordedMinutes,
             'total_eligible_minutes' => $totalEligibleMinutes,
             'full_recorded_days' => intdiv($totalRecordedMinutes, 1440),
@@ -271,6 +359,7 @@ final class ClaimGenerationService
             $claim->subscription,
             CarbonImmutable::instance($claim->period_start),
             CarbonImmutable::instance($claim->period_end),
+            forClaimId: $claim->id,
         );
 
         return DB::transaction(function () use ($claim, $summary): Claim {

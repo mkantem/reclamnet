@@ -106,6 +106,7 @@ class Show extends Component
             $claim->subscription,
             CarbonImmutable::instance($claim->period_start),
             CarbonImmutable::instance($claim->period_end),
+            forClaimId: $claim->id,
         );
 
         return view('livewire.claims.show', [

@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Services\CurrentHousehold;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -21,6 +22,8 @@ class ClaimForm extends Component
     public string $requestedMinor = '';
 
     public string $notes = '';
+
+    public bool $allowOverlap = false;
 
     public bool $requestedMinorTouched = false;
 
@@ -99,6 +102,12 @@ class ClaimForm extends Component
         $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodStart']);
         $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodEnd']);
 
+        if (! $this->allowOverlap && $service->overlappingClaims($subscription, $start, $end)->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'allowOverlap' => 'This period overlaps an existing claim. Confirm the override checkbox to create it anyway.',
+            ]);
+        }
+
         $requestedMinor = $data['requestedMinor'] === '' ? null : (int) $data['requestedMinor'];
         $claim = $service->createClaim($subscription, $start, $end, $requestedMinor, $data['notes']);
 
@@ -112,9 +121,15 @@ class ClaimForm extends Component
             ? collect()
             : $household->subscriptions()->with('provider')->orderBy('name')->get();
 
+        $preview = $this->preview($service);
+        $overlappingClaims = $preview === null
+            ? collect()
+            : $service->overlappingClaims($preview['subscription'], $preview['period_start'], $preview['period_end']);
+
         return view('livewire.claims.claim-form', [
             'subscriptions' => $subscriptions,
-            'preview' => $this->preview($service),
+            'preview' => $preview,
+            'overlappingClaims' => $overlappingClaims,
         ])->layout('components.layouts.app');
     }
 

@@ -7,6 +7,7 @@ use App\Models\Outage;
 use App\Services\CurrentHousehold;
 use App\Support\Money;
 use Brick\Math\BigInteger;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -16,6 +17,30 @@ class Dashboard extends Component
     private const PENDING_CLAIM_STATUSES = ['draft', 'requested', 'pending', 'submitted', 'under_review'];
 
     private const APPROVED_CLAIM_STATUSES = ['partially_approved', 'approved', 'applied'];
+
+    public function restoreOutage(int $outageId): void
+    {
+        $outage = app(CurrentHousehold::class)->outage($outageId);
+
+        if ($outage->restored_at !== null) {
+            return;
+        }
+
+        $restoredAt = Carbon::now();
+
+        if ($restoredAt->lt($outage->started_at)) {
+            $restoredAt = $outage->started_at->copy();
+        }
+
+        if ($outage->reported_at !== null && $restoredAt->lt($outage->reported_at)) {
+            $restoredAt = $outage->reported_at->copy();
+        }
+
+        $outage->update([
+            'restored_at' => $restoredAt,
+            'status' => 'restored',
+        ]);
+    }
 
     public function render(): View
     {

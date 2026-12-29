@@ -74,6 +74,37 @@
                 </div>
             </fieldset>
 
+            @if ($overlappingClaims->isNotEmpty())
+                <section class="card card-section warning-section" role="alert">
+                    <h2>Overlapping claim detected</h2>
+                    <p class="field-hint">
+                        This period overlaps {{ $overlappingClaims->count() }} existing non-rejected {{ Str::plural('claim', $overlappingClaims->count()) }} for this subscription:
+                    </p>
+                    <div class="timeline-list card-section">
+                        @foreach ($overlappingClaims as $existingClaim)
+                            <article class="timeline-item session-item">
+                                <div>
+                                    <p class="timeline-title">
+                                        Claim #{{ $existingClaim->id }} · {{ ucfirst(str_replace('_', ' ', $existingClaim->status)) }}
+                                    </p>
+                                    <p class="timeline-detail">
+                                        {{ $existingClaim->period_start->format('Y-m-d H:i') }} to {{ $existingClaim->period_end->format('Y-m-d H:i') }}
+                                    </p>
+                                </div>
+                                <a class="button button-secondary" href="{{ route('claims.show', $existingClaim) }}">Open existing</a>
+                            </article>
+                        @endforeach
+                    </div>
+                    <div class="field card-section">
+                        <label>
+                            <input wire:model="allowOverlap" type="checkbox">
+                            Create this claim anyway despite the overlapping period
+                        </label>
+                        @error('allowOverlap') <p class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                </section>
+            @endif
+
             @if ($preview !== null)
                 <section class="card card-section" aria-labelledby="claim-preview-heading">
                     <div class="section-header">
@@ -120,6 +151,9 @@
                                         <span class="badge {{ $entry['result']->eligible ? 'badge-success' : 'badge-warning' }}">
                                             {{ $entry['result']->eligible ? 'Eligible' : ($entry['ineligible_label'] ?? 'Ineligible') }}
                                         </span>
+                                        @if ($entry['carried_forward'])
+                                            <span class="badge badge-muted">Carried forward</span>
+                                        @endif
                                         <span>{{ $outage->started_at->format('Y-m-d H:i') }} → {{ $outage->restored_at ? $outage->restored_at->format('Y-m-d H:i') : 'Ongoing' }}</span>
                                         <span>{{ Duration::formatDays($entry['recorded_minutes']) }} recorded</span>
                                     </div>

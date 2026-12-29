@@ -55,7 +55,17 @@
             @endif
         </div>
         @if ($hasSubscriptions && ! $serviceHealth['all_operational'])
-            <a class="button button-secondary" href="{{ route('outages.show', $serviceHealth['primary_outage']) }}">View active outage</a>
+            <div class="dashboard-header-actions">
+                <button
+                    class="button button-primary"
+                    type="button"
+                    wire:click="restoreOutage({{ $serviceHealth['primary_outage']->id }})"
+                    wire:confirm="Mark this active outage as restored right now?"
+                >
+                    Mark restored now
+                </button>
+                <a class="button button-secondary" href="{{ route('outages.show', $serviceHealth['primary_outage']) }}">View active outage</a>
+            </div>
         @endif
     </section>
 

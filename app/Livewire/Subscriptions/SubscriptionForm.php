@@ -7,6 +7,7 @@ use App\Models\Provider;
 use App\Models\Subscription;
 use App\Services\CurrentHousehold;
 use App\Support\Money;
+use App\Support\MonitorUrlValidator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -68,6 +69,12 @@ class SubscriptionForm extends Component
 
         if ($provider === null) {
             throw ValidationException::withMessages(['providerId' => 'Select a provider for this household.']);
+        }
+
+        if ($data['monitorEnabled'] && ! MonitorUrlValidator::isSafePublicUrl($data['monitorUrl'])) {
+            throw ValidationException::withMessages([
+                'monitorUrl' => 'Enter a public HTTP or HTTPS monitoring URL (private or local network addresses are not allowed).',
+            ]);
         }
 
         DB::transaction(function () use ($data, $provider): void {

@@ -143,6 +143,7 @@ class ClaimPdfController extends Controller
             $scopedClaim->subscription,
             CarbonImmutable::instance($scopedClaim->period_start),
             CarbonImmutable::instance($scopedClaim->period_end),
+            forClaimId: $scopedClaim->id,
         );
 
         $contacts = [];

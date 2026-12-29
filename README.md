@@ -62,6 +62,33 @@ APP_KEY="base64:YOUR_GENERATED_KEY" docker compose up -d --build
 
 For Coolify or reverse-proxy hosting, deploy directly from `Dockerfile`, set `APP_KEY`, `APP_URL`, and `SERVER_NAME=:80`, and mount persistent volumes at `/app/storage/app/database` and `/app/storage/app/evidence`.
 
+### Production Mail (Password Reset)
+
+Password recovery (`/forgot-password`) uses Laravel's mail settings. Locally, `MAIL_MAILER=log` writes reset links to `storage/logs/laravel.log`. In production, configure SMTP environment variables:
+
+```env
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-user
+MAIL_PASSWORD=your-secret
+MAIL_FROM_ADDRESS=noreply@example.com
+```
+
+### Automatic Uptime Monitoring
+
+To automatically check subscriptions with monitoring enabled every 5 minutes (opening an outage after 2 consecutive failed HTTP checks and auto-restoring when reachable again), run Laravel's scheduler:
+
+```bash
+php artisan schedule:work
+```
+
+Or run a single check on demand:
+
+```bash
+php artisan monitor:check
+```
+
 ## Testing
 
 ```bash
