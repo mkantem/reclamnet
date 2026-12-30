@@ -5,10 +5,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('redirects guests to login and returns a successful response for authenticated users', function () {
-    $this->get('/')->assertRedirect(route('login'));
+it('shows the public landing page to guests and redirects authenticated users to the dashboard', function () {
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('ReclamNet');
 
-    $this->actingAs(User::factory()->create())
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
         ->get('/')
+        ->assertRedirect(route('home'));
+
+    $this->actingAs($user)
+        ->get(route('home'))
         ->assertOk();
 });

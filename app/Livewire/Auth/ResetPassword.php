@@ -66,6 +66,6 @@ class ResetPassword extends Component
     public function render(): View
     {
         return view('livewire.auth.reset-password')
-            ->layout('components.layouts.guest', ['title' => 'Set new password — Connection record']);
+            ->layout('components.layouts.guest', ['title' => __('Set new password').' — ReclamNet']);
     }
 }

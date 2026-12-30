@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{{ $title ?? 'Connection record' }}</title>
+        <title>{{ $title ?? 'ReclamNet' }}</title>
         <script>
             (() => {
                 try {
@@ -23,12 +23,12 @@
     <body>
         <div class="auth-shell">
             <header class="auth-topbar">
-                <a class="brand" href="{{ route('login') }}">
+                <a class="brand" href="{{ route('landing') }}">
                     <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
                         <path d="M5 8.5a10 10 0 0 1 14 0M8 12a5.7 5.7 0 0 1 8 0M11 15.5a1.4 1.4 0 0 1 2 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                         <circle cx="12" cy="19" r="1.5" fill="currentColor" />
                     </svg>
-                    <span>Connection record</span>
+                    <span>ReclamNet</span>
                 </a>
 
                 <div class="topbar-controls">

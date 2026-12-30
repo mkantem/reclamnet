@@ -141,7 +141,7 @@
                 <div class="section-header">
                     <div>
                         <h2>{{ __('Theme') }}</h2>
-                        <p class="field-hint">{{ __('Choose how Connection record looks across your devices. Changes apply immediately.') }}</p>
+                        <p class="field-hint">{{ __('Choose how ReclamNet looks across your devices. Changes apply immediately.') }}</p>
                     </div>
                 </div>
 

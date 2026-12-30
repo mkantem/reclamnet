@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\ClaimPdfController;
 use App\Http\Controllers\EvidenceController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocaleController;
 use App\Livewire\Account\Settings as AccountSettings;
 use App\Livewire\Auth\ForgotPassword;
@@ -22,6 +23,10 @@ use App\Livewire\Subscriptions\Index as SubscriptionIndex;
 use App\Livewire\Subscriptions\SubscriptionForm;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/', [LandingController::class, 'show'])->name('landing');
+Route::get('/sample-dossier', [LandingController::class, 'samplePdf'])
+    ->middleware('throttle:20,1')
+    ->name('sample.dossier');
 Route::post('/locale', [LocaleController::class, 'update'])->name('locale.switch');
 
 Route::middleware('guest')->group(function () {
@@ -34,7 +39,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', LogoutController::class)->name('logout');
 
-    Route::get('/', Dashboard::class)->name('home');
+    Route::get('/dashboard', Dashboard::class)->name('home');
     Route::get('/account', AccountSettings::class)->name('account.settings');
 
     Route::get('/providers', ProviderIndex::class)->name('providers.index');

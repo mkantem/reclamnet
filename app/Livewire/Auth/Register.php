@@ -50,6 +50,6 @@ class Register extends Component
 
     public function render(): View
     {
-        return view('livewire.auth.register')->layout('components.layouts.guest', ['title' => 'Create account — Connection record']);
+        return view('livewire.auth.register')->layout('components.layouts.guest', ['title' => __('Create account').' — ReclamNet']);
     }
 }

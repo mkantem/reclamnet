@@ -1,6 +1,8 @@
-# Connection Record (`moov-fibre-rc`)
+# ReclamNet
 
-A private, household-scoped web application for recording fibre internet outages, storing customer-service follow-up tickets and private evidence, calculating policy-based bill fee deductions in full days, and exporting formal English or French PDF reclamation dossiers (and complete ZIP evidence bundles) for your ISP recovery service.
+A 100% open-source, self-hostable web application for recording internet outages, storing customer-service tickets and private evidence, calculating policy-based bill fee deductions, and exporting formal English or French PDF reclamation dossiers (and complete ZIP evidence bundles) for your ISP recovery service.
+
+> **100% Feature Parity (AGPL-3.0):** Every feature in ReclamNet is open-source and free to self-host. There is no open-core paywall or locked enterprise tier.
 
 ## Features
 
@@ -94,3 +96,7 @@ php artisan monitor:check
 ```bash
 php artisan test --compact
 ```
+
+## License
+
+ReclamNet is free and open-source software licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0`).

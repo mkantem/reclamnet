@@ -1,7 +1,7 @@
 <section class="page dashboard-page">
     <header class="page-header dashboard-header">
         <div>
-            <p class="dashboard-eyebrow">{{ __('Connection record') }}</p>
+            <p class="dashboard-eyebrow">ReclamNet</p>
             <h1>{{ __('Set up outage tracking') }}</h1>
             <p>{{ __('Build a reliable service history and prepare evidence-backed compensation claims.') }}</p>
         </div>

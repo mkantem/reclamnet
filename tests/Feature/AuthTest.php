@@ -18,7 +18,7 @@ uses(RefreshDatabase::class);
 it('redirects unauthenticated guests to login for protected routes', function (string $uri) {
     $this->get($uri)->assertRedirect(route('login'));
 })->with([
-    '/',
+    '/dashboard',
     '/providers',
     '/providers/create',
     '/subscriptions',

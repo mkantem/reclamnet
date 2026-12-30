@@ -2,7 +2,7 @@
     <header class="auth-header">
         <p class="dashboard-eyebrow">{{ __('Account recovery') }}</p>
         <h1>{{ __('Set new password') }}</h1>
-        <p>{{ __('Choose a new password for your Connection record account.') }}</p>
+        <p>{{ __('Choose a new password for your ReclamNet account.') }}</p>
     </header>
 
     <form wire:submit="resetPassword" class="auth-form">

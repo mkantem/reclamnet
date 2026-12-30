@@ -15,7 +15,7 @@ beforeEach(function () {
 });
 
 it('shows the application home page', function () {
-    $this->get('/')->assertOk()->assertSee('Set up outage tracking');
+    $this->get(route('home'))->assertOk()->assertSee('Set up outage tracking');
 });
 
 it('renders accessible responsive navigation', function () {

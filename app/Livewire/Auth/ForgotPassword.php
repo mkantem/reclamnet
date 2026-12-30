@@ -41,6 +41,6 @@ class ForgotPassword extends Component
     public function render(): View
     {
         return view('livewire.auth.forgot-password')
-            ->layout('components.layouts.guest', ['title' => 'Reset password — Connection record']);
+            ->layout('components.layouts.guest', ['title' => __('Reset password').' — ReclamNet']);
     }
 }
