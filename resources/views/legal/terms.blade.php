@@ -190,7 +190,7 @@
                     <div class="landing-footer-links">
                         <a href="{{ route('legal.privacy') }}">{{ __('Privacy') }}</a>
                         <a href="{{ route('legal.terms') }}" aria-current="page">{{ __('Terms') }}</a>
-                        <a href="https://github.com/mkantem/moov-fibre-rc" target="_blank" rel="noopener">GitHub</a>
+                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">GitHub</a>
                         @auth
                             <a href="{{ route('home') }}">{{ __('Dashboard') }}</a>
                         @else

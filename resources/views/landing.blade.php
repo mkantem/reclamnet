@@ -270,7 +270,7 @@
                                     <li>{{ __('100% identical features to the hosted app') }}</li>
                                 </ul>
                                 <div class="landing-code-wrap">
-                                    <pre class="landing-code"><code data-docker-snippet>git clone https://github.com/mkantem/moov-fibre-rc.git reclamnet
+                                    <pre class="landing-code"><code data-docker-snippet>git clone https://github.com/mkantem/reclamnet.git
 cd reclamnet
 APP_KEY="base64:$(openssl rand -base64 32)" docker compose up -d</code></pre>
                                     <button
@@ -280,7 +280,7 @@ APP_KEY="base64:$(openssl rand -base64 32)" docker compose up -d</code></pre>
                                         data-copied-label="{{ __('Copied') }}"
                                     >{{ __('Copy command') }}</button>
                                 </div>
-                                <a class="button button-secondary" href="https://github.com/mkantem/moov-fibre-rc" target="_blank" rel="noopener">{{ __('View source on GitHub') }}</a>
+                                <a class="button button-secondary" href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">{{ __('View source on GitHub') }}</a>
                             </article>
                         </div>
                     </div>
@@ -295,7 +295,7 @@ APP_KEY="base64:$(openssl rand -base64 32)" docker compose up -d</code></pre>
                     </div>
                     <div class="landing-footer-links">
                         <a href="{{ route('sample.dossier') }}" target="_blank" rel="noopener">{{ __('Sample PDF') }}</a>
-                        <a href="https://github.com/mkantem/moov-fibre-rc" target="_blank" rel="noopener">GitHub</a>
+                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">GitHub</a>
                         <a href="{{ route('legal.privacy') }}">{{ __('Privacy') }}</a>
                         <a href="{{ route('legal.terms') }}">{{ __('Terms') }}</a>
                         <a href="{{ route('login') }}">{{ __('Log in') }}</a>
