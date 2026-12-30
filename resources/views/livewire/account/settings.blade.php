@@ -230,7 +230,24 @@
                             wire:click="setLocale('{{ $value }}')"
                         >
                             <span class="choice-card-title">
-                                <strong>{{ $label }}</strong>
+                                <span class="locale-card-heading">
+                                    @if ($value === 'fr')
+                                        <svg class="locale-flag locale-flag-md" aria-hidden="true" viewBox="0 0 21 15" fill="none">
+                                            <rect width="7" height="15" fill="#0055A4" />
+                                            <rect x="7" width="7" height="15" fill="#FFFFFF" />
+                                            <rect x="14" width="7" height="15" fill="#EF4135" />
+                                        </svg>
+                                    @else
+                                        <svg class="locale-flag locale-flag-md" aria-hidden="true" viewBox="0 0 21 15" fill="none">
+                                            <rect width="21" height="15" fill="#012169" />
+                                            <path d="M0 0L21 15M21 0L0 15" stroke="#FFFFFF" stroke-width="3" />
+                                            <path d="M0 0L21 15M21 0L0 15" stroke="#C8102E" stroke-width="1.4" />
+                                            <path d="M10.5 0V15M0 7.5H21" stroke="#FFFFFF" stroke-width="5" />
+                                            <path d="M10.5 0V15M0 7.5H21" stroke="#C8102E" stroke-width="2.8" />
+                                        </svg>
+                                    @endif
+                                    <strong>{{ $label }}</strong>
+                                </span>
                                 @if ($locale === $value)
                                     <span class="badge">{{ __('Active') }}</span>
                                 @endif
