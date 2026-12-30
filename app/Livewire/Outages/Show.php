@@ -6,8 +6,11 @@ use App\Models\Contact;
 use App\Models\Evidence;
 use App\Models\Outage;
 use App\Services\CurrentHousehold;
+use App\Services\EvidenceQuotaService;
 use App\Services\EvidenceStorage;
 use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -15,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Throwable;
 
 class Show extends Component
 {
@@ -96,19 +100,55 @@ class Show extends Component
         $this->contacted = true;
     }
 
-    public function addEvidence(EvidenceStorage $storage): void
-    {
+    public function addEvidence(
+        EvidenceStorage $storage,
+        EvidenceQuotaService $quota,
+        CurrentHousehold $household,
+    ): void {
         $data = $this->validate([
             'evidenceFile' => ['required', 'file', 'max:10240'],
             'evidenceCapturedAt' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'evidenceNote' => ['nullable', 'string'],
         ]);
 
-        Evidence::create(array_merge($storage->store($data['evidenceFile']), [
-            'outage_id' => $this->currentOutage()->id,
-            'captured_at' => $data['evidenceCapturedAt'] ?: now(),
-            'note' => $data['evidenceNote'] ?: null,
-        ]));
+        /** @var UploadedFile $file */
+        $file = $data['evidenceFile'];
+        $incomingBytes = $file->getSize();
+
+        if ($incomingBytes === false || $incomingBytes < 0) {
+            throw ValidationException::withMessages([
+                'evidenceFile' => __('The uploaded file size could not be determined.'),
+            ]);
+        }
+
+        $outage = $this->currentOutage();
+        $householdId = $household->id();
+
+        Cache::lock('household:'.$householdId.':evidence-quota', 10)->block(5, function () use (
+            $storage,
+            $quota,
+            $household,
+            $outage,
+            $file,
+            $incomingBytes,
+            $data,
+        ): void {
+            $quota->assertCanStore($household, $incomingBytes);
+
+            $stored = $storage->store($file);
+
+            try {
+                Evidence::create(array_merge($stored, [
+                    'outage_id' => $outage->id,
+                    'captured_at' => $data['evidenceCapturedAt'] ?: now(),
+                    'note' => $data['evidenceNote'] ?: null,
+                ]));
+            } catch (Throwable $e) {
+                Storage::disk('evidence')->delete($stored['stored_name']);
+
+                throw $e;
+            }
+        });
 
         $this->reset('evidenceFile', 'evidenceCapturedAt', 'evidenceNote');
     }
@@ -131,6 +171,8 @@ class Show extends Component
         if (Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
             Storage::disk('evidence')->delete($path);
         }
+
+        $this->resetValidation('evidenceFile');
     }
 
     public function deleteOutage(): void
@@ -163,15 +205,22 @@ class Show extends Component
         $this->redirectRoute('outages.index', navigate: true);
     }
 
-    public function render(): View
+    public function render(EvidenceQuotaService $quota, CurrentHousehold $household): View
     {
-        $outage = app(CurrentHousehold::class)->outages()
+        $outage = $household->outages()
             ->with(['subscription.provider', 'contacts', 'evidence'])
             ->findOrFail($this->outage->id);
+
+        $storageUsage = $quota->summary($household);
 
         return view('livewire.outages.show', [
             'outage' => $outage,
             'timeline' => $this->timeline($outage),
+            'storageUsage' => $storageUsage,
+            'storageUsedLabel' => $quota->formatBytes($storageUsage['used_bytes']),
+            'storageLimitLabel' => $storageUsage['limit_bytes'] !== null
+                ? $quota->formatBytes($storageUsage['limit_bytes'])
+                : null,
         ])->layout('components.layouts.app');
     }
 

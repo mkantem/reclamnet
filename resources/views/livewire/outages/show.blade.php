@@ -117,6 +117,33 @@
 
     <section class="form-section">
         <h2>{{ __('Private evidence') }}</h2>
+        <div class="storage-meter">
+            <div class="storage-meter-header">
+                <span class="storage-meter-label">{{ __('Evidence storage') }}</span>
+                <span class="storage-meter-value">
+                    @if ($storageUsage['limit_bytes'] !== null)
+                        {{ __(':used / :limit', ['used' => $storageUsedLabel, 'limit' => $storageLimitLabel]) }}
+                    @else
+                        {{ __('Used: :used', ['used' => $storageUsedLabel]) }}
+                    @endif
+                </span>
+            </div>
+            @if ($storageUsage['limit_bytes'] !== null)
+                <div
+                    class="storage-meter-bar"
+                    role="progressbar"
+                    aria-label="{{ __('Evidence storage usage') }}"
+                    aria-valuenow="{{ $storageUsage['percent'] }}"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div
+                        class="storage-meter-fill @if ($storageUsage['percent'] >= 90) storage-meter-fill-warning @endif"
+                        style="width: {{ $storageUsage['percent'] }}%"
+                    ></div>
+                </div>
+            @endif
+        </div>
         <form wire:submit="addEvidence" enctype="multipart/form-data">
             <div class="form-grid">
                 <div class="field field-full">

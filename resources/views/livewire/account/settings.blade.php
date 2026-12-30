@@ -72,6 +72,23 @@
                             <label for="account-email">{{ __('Email address') }}</label>
                             <input id="account-email" wire:model="email" type="email" autocomplete="username" required>
                             @error('email') <p class="field-error">{{ $message }}</p> @enderror
+                            <div class="card-actions">
+                                @if ($user->hasVerifiedEmail())
+                                    <span class="badge badge-success">{{ __('Verified') }}</span>
+                                @else
+                                    <span class="badge badge-warning">{{ __('Email not verified') }}</span>
+                                    <button
+                                        class="button button-secondary"
+                                        type="button"
+                                        wire:click="resendVerificationEmail"
+                                        wire:loading.attr="disabled"
+                                        wire:target="resendVerificationEmail"
+                                    >
+                                        <span wire:loading.remove wire:target="resendVerificationEmail">{{ __('Resend verification email') }}</span>
+                                        <span wire:loading wire:target="resendVerificationEmail">{{ __('Sending…') }}</span>
+                                    </button>
+                                @endif
+                            </div>
                         </div>
                         <div class="field field-full">
                             <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="updateProfile">
@@ -129,6 +146,31 @@
                         </div>
                     </div>
                 </form>
+            </section>
+
+            <section class="form-section">
+                <div class="section-header">
+                    <div>
+                        <h2>{{ __('Evidence storage') }}</h2>
+                    </div>
+                </div>
+                <div class="storage-meter">
+                    <div class="storage-meter-header">
+                        <span class="storage-meter-label">{{ __('Evidence storage usage') }}</span>
+                        <span class="storage-meter-value">
+                            @if ($storageLimitLabel !== null)
+                                {{ __(':used / :limit', ['used' => $storageUsedLabel, 'limit' => $storageLimitLabel]) }}
+                            @else
+                                {{ __('Used: :used', ['used' => $storageUsedLabel]) }}
+                            @endif
+                        </span>
+                    </div>
+                    @if ($storageUsage['percent'] !== null)
+                        <div class="storage-meter-bar" role="progressbar" aria-label="{{ __('Evidence storage usage') }}" aria-valuenow="{{ $storageUsage['percent'] }}" aria-valuemin="0" aria-valuemax="100">
+                            <div class="storage-meter-fill {{ $storageUsage['percent'] >= 90 ? 'storage-meter-fill-warning' : '' }}" style="width: {{ min(100, $storageUsage['percent']) }}%"></div>
+                        </div>
+                    @endif
+                </div>
             </section>
         </div>
     @elseif ($activeTab === 'appearance')

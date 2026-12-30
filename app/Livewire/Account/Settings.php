@@ -5,16 +5,19 @@ namespace App\Livewire\Account;
 use App\Models\Evidence;
 use App\Models\User;
 use App\Services\CurrentHousehold;
+use App\Services\EvidenceQuotaService;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -123,9 +126,38 @@ class Settings extends Component
             'email_verified_at' => $emailChanged ? null : $user->email_verified_at,
         ])->save();
 
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
+
         $this->name = $user->name;
         $this->email = $user->email;
         $this->profileStatus = 'Profile details saved.';
+    }
+
+    public function resendVerificationEmail(): void
+    {
+        $user = $this->currentUser();
+
+        if ($user->hasVerifiedEmail()) {
+            return;
+        }
+
+        $throttleKey = 'verify-resend|'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 3)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'email' => __('Too many verification email requests. Try again in :seconds seconds.', ['seconds' => $seconds]),
+            ]);
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
+        $user->sendEmailVerificationNotification();
+
+        $this->profileStatus = 'A new verification link has been sent to your email address.';
     }
 
     public function updateHousehold(): void
@@ -272,15 +304,21 @@ class Settings extends Component
         $this->redirectRoute('login');
     }
 
-    public function render(): View
+    public function render(EvidenceQuotaService $quota, CurrentHousehold $household): View
     {
         $user = $this->currentUser();
+        $storageUsage = $quota->summary($household);
 
         return view('livewire.account.settings', [
             'user' => $user,
             'timeZones' => $this->timeZoneOptions(),
             'sessions' => $this->activeSessions($user),
             'supportsSessionList' => config('session.driver') === 'database',
+            'storageUsage' => $storageUsage,
+            'storageUsedLabel' => $quota->formatBytes($storageUsage['used_bytes']),
+            'storageLimitLabel' => $storageUsage['limit_bytes'] !== null
+                ? $quota->formatBytes($storageUsage['limit_bytes'])
+                : null,
         ])->layout('components.layouts.app');
     }
 

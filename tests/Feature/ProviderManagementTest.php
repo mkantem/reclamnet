@@ -77,3 +77,68 @@ it('saves a subscription for a selected provider', function () {
 
     expect(Subscription::where('account_reference', 'ACC-123')->exists())->toBeTrue();
 });
+
+it('applies the Moov Africa Mali preset and saves a valid provider', function () {
+    Livewire::test(ProviderForm::class)
+        ->set('selectedPreset', 'moov_africa_ml')
+        ->call('applyPreset')
+        ->assertSet('name', 'Moov Africa Mali')
+        ->assertSet('countryCode', 'ML')
+        ->assertSet('website', 'https://www.moovafrica.ml')
+        ->assertSet('policy.eligibility_start', 'first_report')
+        ->assertSet('policy.require_customer_service_report', true)
+        ->assertSet('policy.minimum_outage_minutes', 1440)
+        ->assertSet('policy.credit_unit', 'day')
+        ->assertSet('policy.rounding', 'floor')
+        ->assertSet('policy.credit_method', 'proportional_monthly')
+        ->assertSet('policy.fixed_credit_minor', null)
+        ->assertSet('excludedClassifications', "customer_equipment\nplanned_maintenance\nnon_payment")
+        ->assertSet('policyNotes', 'Community preset — verify terms against your current subscriber contract.')
+        ->assertSet('presetStatus', 'Preset applied. Review the details below before saving.')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $provider = Provider::where('name', 'Moov Africa Mali')->first();
+
+    expect($provider)->not->toBeNull()
+        ->and($provider->country_code)->toBe('ML')
+        ->and($provider->website)->toBe('https://www.moovafrica.ml')
+        ->and($provider->complaint_channels)->toBe(['Phone', 'WhatsApp', 'Local agency'])
+        ->and($provider->required_evidence)->toBe([
+            'Outage timestamps & duration log',
+            'Customer-service ticket reference',
+            'Photo or screenshot of connection loss',
+        ])
+        ->and($provider->policyDefinition()->creditMethod)->toBe('proportional_monthly')
+        ->and($provider->policyDefinition()->fixedCreditMinor)->toBeNull();
+});
+
+it('clears fixed_credit_minor when switching to a proportional preset and preserves user metadata for generic presets', function () {
+    Livewire::test(ProviderForm::class)
+        ->set('name', 'My Local Fibre')
+        ->set('countryCode', 'ML')
+        ->set('website', 'https://localfibre.example')
+        ->set('policy', validPolicy())
+        ->assertSet('policy.credit_method', 'fixed_per_unit')
+        ->assertSet('policy.fixed_credit_minor', 100)
+        ->set('selectedPreset', 'generic_hourly')
+        ->call('applyPreset')
+        ->assertSet('name', 'My Local Fibre')
+        ->assertSet('countryCode', 'ML')
+        ->assertSet('website', 'https://localfibre.example')
+        ->assertSet('policy.credit_method', 'proportional_monthly')
+        ->assertSet('policy.fixed_credit_minor', null)
+        ->assertSet('policy.credit_unit', 'hour')
+        ->assertSet('policy.rounding', 'exact')
+        ->assertSet('policy.minimum_outage_minutes', 60)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $provider = Provider::where('name', 'My Local Fibre')->first();
+
+    expect($provider)->not->toBeNull()
+        ->and($provider->policyDefinition()->creditMethod)->toBe('proportional_monthly')
+        ->and($provider->policyDefinition()->fixedCreditMinor)->toBeNull()
+        ->and($provider->policyDefinition()->creditUnit)->toBe('hour')
+        ->and($provider->policyDefinition()->rounding)->toBe('exact');
+});

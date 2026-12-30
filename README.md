@@ -64,9 +64,9 @@ APP_KEY="base64:YOUR_GENERATED_KEY" docker compose up -d --build
 
 For Coolify or reverse-proxy hosting, deploy directly from `Dockerfile`, set `APP_KEY`, `APP_URL`, and `SERVER_NAME=:80`, and mount persistent volumes at `/app/storage/app/database` and `/app/storage/app/evidence`.
 
-### Production Mail (Password Reset)
+### Production Mail (Password Reset & Email Verification)
 
-Password recovery (`/forgot-password`) uses Laravel's mail settings. Locally, `MAIL_MAILER=log` writes reset links to `storage/logs/laravel.log`. In production, configure SMTP environment variables:
+Password recovery (`/forgot-password`) and optional email verification (`/email/verify`) use Laravel's mail settings. Locally, `MAIL_MAILER=log` writes emails to `storage/logs/laravel.log`. In production, configure SMTP environment variables:
 
 ```env
 MAIL_MAILER=smtp
@@ -75,6 +75,18 @@ MAIL_PORT=587
 MAIL_USERNAME=your-user
 MAIL_PASSWORD=your-secret
 MAIL_FROM_ADDRESS=noreply@example.com
+```
+
+### Public Cloud Guardrails
+
+Both self-hosted and hosted instances run the exact same codebase. Two optional environment variables control public-instance limits:
+
+```env
+# Per-household evidence storage cap in MB (0 disables the quota; docker-compose defaults to 0)
+EVIDENCE_STORAGE_QUOTA_MB=50
+
+# Require verified email addresses before opening dashboard/outages/claims (requires working SMTP)
+REQUIRE_EMAIL_VERIFICATION=true
 ```
 
 ### Automatic Uptime Monitoring

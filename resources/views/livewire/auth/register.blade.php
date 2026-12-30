@@ -34,6 +34,13 @@
             <span wire:loading.remove>{{ __('Create account') }}</span>
             <span wire:loading>{{ __('Creating account…') }}</span>
         </button>
+
+        <p class="legal-auth-note">
+            {!! __('By creating an account, you agree to the :terms and :privacy.', [
+                'terms' => '<a href="'.e(route('legal.terms')).'">'.e(__('Terms of Service')).'</a>',
+                'privacy' => '<a href="'.e(route('legal.privacy')).'">'.e(__('Privacy Policy')).'</a>',
+            ]) !!}
+        </p>
     </form>
 
     <p class="auth-footer">

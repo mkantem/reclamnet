@@ -58,6 +58,10 @@ class ProviderForm extends Component
 
     public string $excludedClassifications = '';
 
+    public string $selectedPreset = '';
+
+    public string $presetStatus = '';
+
     public function mount(?Provider $provider = null): void
     {
         if (! $provider?->exists) {
@@ -78,9 +82,64 @@ class ProviderForm extends Component
         $this->restorationTargetMinutes = (string) ($provider->restoration_target_minutes ?? '');
         $this->claimInstructions = $provider->claim_instructions ?? '';
         $this->evidenceRequirements = implode("\n", $provider->required_evidence ?? []);
-        $this->policy = array_intersect_key($provider->policy, $this->policy);
+        $this->policy = array_merge($this->policy, array_intersect_key($provider->policy, $this->policy));
         $this->policyNotes = $provider->policy['notes'] ?? '';
         $this->excludedClassifications = implode("\n", $this->policy['excluded_classifications'] ?? []);
+    }
+
+    public function applyPreset(): void
+    {
+        if ($this->selectedPreset === '') {
+            $this->presetStatus = '';
+
+            return;
+        }
+
+        $preset = config('provider_presets.'.$this->selectedPreset);
+
+        if (! is_array($preset)) {
+            $this->presetStatus = '';
+
+            return;
+        }
+
+        $this->resetErrorBag();
+
+        if (($preset['name'] ?? '') !== '') {
+            $this->name = (string) $preset['name'];
+        }
+
+        if (($preset['country'] ?? '') !== '') {
+            $this->countryCode = (string) $preset['country'];
+        }
+
+        if (($preset['website'] ?? '') !== '') {
+            $this->website = (string) $preset['website'];
+        }
+
+        if (($preset['contact_channels'] ?? []) !== []) {
+            $this->contactChannels = implode("\n", $preset['contact_channels']);
+        }
+
+        if (($preset['claim_instructions'] ?? '') !== '') {
+            $this->claimInstructions = (string) $preset['claim_instructions'];
+        }
+
+        if (($preset['required_evidence'] ?? []) !== []) {
+            $this->evidenceRequirements = implode("\n", $preset['required_evidence']);
+        }
+
+        $presetPolicy = is_array($preset['policy'] ?? null) ? $preset['policy'] : [];
+        $policy = array_merge($this->policy, array_intersect_key($presetPolicy, $this->policy));
+
+        if (($policy['credit_method'] ?? null) !== 'fixed_per_unit') {
+            $policy['fixed_credit_minor'] = null;
+        }
+
+        $this->policy = $policy;
+        $this->excludedClassifications = implode("\n", $this->policy['excluded_classifications'] ?? []);
+        $this->policyNotes = (string) ($preset['notes'] ?? '');
+        $this->presetStatus = 'Preset applied. Review the details below before saving.';
     }
 
     public function save(): void
@@ -144,7 +203,9 @@ class ProviderForm extends Component
 
     public function render(): View
     {
-        return view('livewire.providers.provider-form')->layout('components.layouts.app');
+        return view('livewire.providers.provider-form', [
+            'presets' => config('provider_presets', []),
+        ])->layout('components.layouts.app');
     }
 
     /** @return array<string, mixed> */

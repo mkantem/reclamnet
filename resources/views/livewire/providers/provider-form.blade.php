@@ -7,6 +7,33 @@
     </header>
 
     <form wire:submit="save">
+        <section class="form-section preset-bar">
+            <div class="preset-bar-header">
+                <h2>{{ __('Start from a community preset') }}</h2>
+                <p class="field-hint">{{ __('Pre-fill typical ISP details and compensation rules, then verify them against your subscriber contract.') }}</p>
+            </div>
+
+            <div class="preset-bar-controls">
+                <div class="field preset-bar-select">
+                    <label>{{ __('ISP preset') }}
+                        <select wire:model="selectedPreset">
+                            <option value="">{{ __('Select a preset…') }}</option>
+                            @foreach ($presets as $presetKey => $preset)
+                                <option value="{{ $presetKey }}">{{ __($preset['label']) }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+                <button type="button" class="button button-secondary preset-bar-apply" wire:click="applyPreset">
+                    {{ __('Apply preset') }}
+                </button>
+            </div>
+
+            @if ($presetStatus !== '')
+                <p class="status-banner preset-bar-status" role="status">{{ __($presetStatus) }}</p>
+            @endif
+        </section>
+
         <fieldset class="form-section">
             <legend>{{ __('Provider details') }}</legend>
 

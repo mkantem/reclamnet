@@ -116,6 +116,12 @@
                         </svg>
                     </span>
                 </button>
+
+                <div class="sidebar-legal-links">
+                    <a href="{{ route('legal.privacy') }}">{{ __('Privacy') }}</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="{{ route('legal.terms') }}">{{ __('Terms') }}</a>
+                </div>
             </aside>
 
             <main class="main-content">

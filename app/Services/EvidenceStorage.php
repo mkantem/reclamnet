@@ -6,6 +6,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class EvidenceStorage
 {
@@ -22,7 +23,13 @@ class EvidenceStorage
     public function store(UploadedFile $file): array
     {
         $mimeType = $file->getMimeType() ?: $file->getClientMimeType();
-        $size = $file->getSize() ?? 0;
+        $size = $file->getSize();
+
+        if ($size === false || $size < 0) {
+            throw ValidationException::withMessages([
+                'evidenceFile' => __('The uploaded file size could not be determined.'),
+            ]);
+        }
 
         if (! isset(self::EXTENSIONS[$mimeType]) || $size > 10 * 1024 * 1024) {
             throw ValidationException::withMessages([
@@ -31,7 +38,11 @@ class EvidenceStorage
         }
 
         $storedName = 'outage-evidence/'.Str::uuid().'.'.self::EXTENSIONS[$mimeType];
-        Storage::disk('evidence')->putFileAs('outage-evidence', $file, basename($storedName));
+        $storedPath = Storage::disk('evidence')->putFileAs('outage-evidence', $file, basename($storedName));
+
+        if ($storedPath === false) {
+            throw new RuntimeException('Failed to store uploaded evidence file.');
+        }
 
         return [
             'original_name' => $file->getClientOriginalName(),
