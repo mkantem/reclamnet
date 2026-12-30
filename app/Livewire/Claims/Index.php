@@ -55,27 +55,44 @@ class Index extends Component
         $baseQuery = $household->claims();
         $hasAnyClaims = (clone $baseQuery)->exists();
 
-        $claims = (clone $baseQuery)
+        $subscriptionFilter = $this->subscriptionId !== '' && ctype_digit($this->subscriptionId)
+            ? (int) $this->subscriptionId
+            : null;
+        $statusFilter = $this->status !== '' && array_key_exists($this->status, Claim::STATUSES)
+            ? $this->status
+            : null;
+        $hasActiveFilters = $subscriptionFilter !== null || $statusFilter !== null;
+
+        $query = (clone $baseQuery)
             ->with(['subscription.provider'])
             ->withCount('items')
             ->when(
-                $this->subscriptionId !== '' && ctype_digit($this->subscriptionId),
-                fn (Builder $q) => $q->where('subscription_id', (int) $this->subscriptionId),
+                $subscriptionFilter !== null,
+                fn (Builder $q) => $q->where('subscription_id', $subscriptionFilter),
             )
             ->when(
-                $this->status !== '' && array_key_exists($this->status, Claim::STATUSES),
-                fn (Builder $q) => $q->where('status', $this->status),
+                $statusFilter !== null,
+                fn (Builder $q) => $q->where('status', $statusFilter),
             )
             ->latest('period_end')
-            ->latest('id')
-            ->paginate(12);
+            ->latest('id');
+
+        $claims = (clone $query)->paginate(12);
+
+        if ($claims->isEmpty() && $claims->currentPage() > 1) {
+            $lastPage = max(1, $claims->lastPage());
+            $this->setPage($lastPage);
+            $claims = $query->paginate(12, ['*'], 'page', $lastPage);
+        }
+
+        $subscriptions = $household->subscriptions()->with('provider')->orderBy('name')->get();
 
         return view('livewire.claims.index', [
             'claims' => $claims,
-            'subscriptions' => $household->subscriptions()->with('provider')->orderBy('name')->get(),
-            'hasSubscriptions' => $household->subscriptions()->exists(),
+            'subscriptions' => $subscriptions,
+            'hasSubscriptions' => $subscriptions->isNotEmpty(),
             'hasAnyClaims' => $hasAnyClaims,
-            'hasActiveFilters' => $this->subscriptionId !== '' || $this->status !== '',
+            'hasActiveFilters' => $hasActiveFilters,
             'statusOptions' => Claim::STATUSES,
         ])->layout('components.layouts.app');
     }

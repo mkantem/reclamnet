@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHP 8.3 tests and assets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, intl, gd
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node dependencies and build assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Verify migrations and rollbacks
+        env:
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/ci.sqlite
+        run: |
+          touch database/ci.sqlite
+          php artisan migrate --force
+          php artisan migrate:rollback --step=3 --force
+          php artisan migrate --force
+          rm -f database/ci.sqlite
+
+      - name: Run Pest test suite
+        run: php artisan test --compact
+
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        env:
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: docker compose config -q
+
+      - name: Build production image
+        run: docker build -t reclamnet:ci .
+
+      - name: Verify non-root container user
+        run: docker run --rm --entrypoint id reclamnet:ci | grep -q '(www-data)'
+
+      - name: Smoke-test container startup and health endpoint
+        run: |
+          docker run -d --name reclamnet-smoke \
+            -p 127.0.0.1:18080:8080 \
+            -e APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
+            reclamnet:ci
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18080/up >/dev/null; then
+              docker logs reclamnet-smoke
+              docker rm -f reclamnet-smoke
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs reclamnet-smoke
+          docker rm -f reclamnet-smoke
+          exit 1

@@ -12,12 +12,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class SubscriptionForm extends Component
 {
+    #[Locked]
     public ?Subscription $subscription = null;
 
     public string $providerId = '';
@@ -71,15 +74,17 @@ class SubscriptionForm extends Component
             throw ValidationException::withMessages(['providerId' => 'Select a provider for this household.']);
         }
 
-        if ($data['monitorEnabled'] && ! MonitorUrlValidator::isSafePublicUrl($data['monitorUrl'])) {
+        $monitorUrl = trim((string) ($data['monitorUrl'] ?? ''));
+
+        if (($data['monitorEnabled'] || $monitorUrl !== '') && ! MonitorUrlValidator::isSafePublicUrl($monitorUrl)) {
             throw ValidationException::withMessages([
                 'monitorUrl' => 'Enter a public HTTP or HTTPS monitoring URL (private or local network addresses are not allowed).',
             ]);
         }
 
-        DB::transaction(function () use ($data, $provider): void {
+        DB::transaction(function () use ($data, $provider, $monitorUrl): void {
             $subscription = $this->subscription
-                ? app(CurrentHousehold::class)->subscriptions()->lockForUpdate()->findOrFail($this->subscription->id)
+                ? app(CurrentHousehold::class)->subscriptions()->whereKey($this->subscription->id)->lockForUpdate()->firstOrFail()
                 : new Subscription;
 
             $currency = Money::normalizeCurrency($data['currency']);
@@ -105,7 +110,7 @@ class SubscriptionForm extends Component
                 'billing_anchor_day' => (int) $data['billingAnchorDay'],
                 'time_zone' => $data['timeZone'],
                 'active' => $data['active'],
-                'monitor_url' => $data['monitorUrl'] ?: null,
+                'monitor_url' => $monitorUrl !== '' ? $monitorUrl : null,
                 'monitor_enabled' => $data['monitorEnabled'],
             ])->save();
         });
@@ -121,27 +126,31 @@ class SubscriptionForm extends Component
 
         $subscription = app(CurrentHousehold::class)->subscription($this->subscription->id);
 
-        if ($subscription->claims()->exists()) {
-            throw ValidationException::withMessages([
-                'subscriptionDelete' => 'Cannot delete a subscription that has recorded claims.',
-            ]);
-        }
-
-        $evidencePaths = Evidence::query()
-            ->whereHas('outage', fn (Builder $query) => $query->where('subscription_id', $subscription->id))
-            ->pluck('stored_name')
-            ->all();
-
         DB::transaction(function () use ($subscription): void {
-            $subscription->delete();
-        });
+            $lockedSubscription = Subscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
 
-        $disk = Storage::disk('evidence');
-        foreach ($evidencePaths as $path) {
-            if (is_string($path) && Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
-                $disk->delete($path);
+            if ($lockedSubscription->claims()->exists()) {
+                throw ValidationException::withMessages([
+                    'subscriptionDelete' => 'Cannot delete a subscription that has recorded claims.',
+                ]);
             }
-        }
+
+            $evidencePaths = Evidence::query()
+                ->whereHas('outage', fn (Builder $query) => $query->where('subscription_id', $lockedSubscription->id))
+                ->pluck('stored_name')
+                ->all();
+
+            $lockedSubscription->delete();
+
+            DB::afterCommit(function () use ($evidencePaths): void {
+                $disk = Storage::disk('evidence');
+                foreach ($evidencePaths as $path) {
+                    if (is_string($path) && Str::startsWith($path, 'outage-evidence/') && ! str_contains($path, '..')) {
+                        $disk->delete($path);
+                    }
+                }
+            });
+        });
 
         $this->redirectRoute('subscriptions.index', navigate: true);
     }
@@ -166,13 +175,13 @@ class SubscriptionForm extends Component
             'providerId' => ['required', 'integer'],
             'name' => ['required', 'string', 'max:255'],
             'accountReference' => ['required', 'string', 'max:255'],
-            'monthlyPriceMinor' => ['required', 'integer', 'min:0'],
+            'monthlyPriceMinor' => ['required', 'integer', 'min:0', 'max:1000000000000'],
             'currency' => ['present', 'string'],
-            'billingCycle' => ['required', 'string', 'max:255'],
+            'billingCycle' => ['required', 'string', Rule::in(['monthly', 'calendar_month'])],
             'billingAnchorDay' => ['required', 'integer', 'between:1,31'],
             'timeZone' => ['required', 'timezone'],
             'active' => ['boolean'],
-            'monitorUrl' => ['nullable', 'url', 'max:255', 'required_if:monitorEnabled,true'],
+            'monitorUrl' => ['nullable', 'url:http,https', 'max:255', 'required_if:monitorEnabled,true'],
             'monitorEnabled' => ['boolean'],
         ];
     }

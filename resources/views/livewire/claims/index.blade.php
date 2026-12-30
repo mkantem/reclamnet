@@ -52,7 +52,7 @@
                 'submitted', 'under_review', 'partially_approved' => 'badge-warning',
                 default => 'badge-muted',
             })
-            <article class="card">
+            <article class="card" wire:key="claim-{{ $claim->id }}">
                 <div class="section-header">
                     <h2>{{ $claim->subscription->name }}</h2>
                     <span class="badge {{ $badgeVariant }}">{{ $statusLabel }}</span>

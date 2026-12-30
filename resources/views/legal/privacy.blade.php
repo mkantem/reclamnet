@@ -199,7 +199,7 @@
                     <div class="landing-footer-links">
                         <a href="{{ route('legal.privacy') }}" aria-current="page">{{ __('Privacy') }}</a>
                         <a href="{{ route('legal.terms') }}">{{ __('Terms') }}</a>
-                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">GitHub</a>
+                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener noreferrer">GitHub</a>
                         @auth
                             <a href="{{ route('home') }}">{{ __('Dashboard') }}</a>
                         @else

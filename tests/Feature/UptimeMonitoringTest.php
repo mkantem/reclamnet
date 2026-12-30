@@ -33,10 +33,29 @@ it('blocks loopback, private, metadata, and invalid monitor URLs while allowing 
     'private 10/8' => ['http://10.0.0.1/', false],
     'private 192.168' => ['http://192.168.1.1/', false],
     'cloud metadata' => ['http://169.254.169.254/latest/meta-data/', false],
+    'cgnat ipv4' => ['http://100.64.0.1/status', false],
+    'multicast ipv4' => ['http://224.0.0.1/', false],
+    'trailing dot localhost' => ['http://localhost./', false],
+    'trailing dot local domain' => ['http://router.local./', false],
+    'non-standard port' => ['https://public.example.com:8443/health', false],
+    'backslash in url' => ['https://public.example.com/a\\b', false],
     'dns rebinding private ip' => ['https://rebind.example.com/', false],
     'file scheme' => ['file:///etc/passwd', false],
     'embedded credentials' => ['https://user:pass@public.example.com/', false],
 ]);
+
+it('resolves safe public targets with normalized host, port, and IPs', function () {
+    $resolver = static fn (string $host): array => $host === 'public.example.com' ? ['93.184.216.34'] : [];
+
+    $target = MonitorUrlValidator::resolveSafeTarget('https://PUBLIC.EXAMPLE.COM./health', $resolver);
+
+    expect($target)->toBe([
+        'url' => 'https://PUBLIC.EXAMPLE.COM./health',
+        'host' => 'public.example.com',
+        'port' => 443,
+        'ips' => ['93.184.216.34'],
+    ]);
+});
 
 it('rejects saving a private monitor URL in SubscriptionForm', function () {
     $user = User::factory()->create();
@@ -143,4 +162,51 @@ it('runs monitor:check artisan command without calling unsafe URLs', function ()
 
     Http::assertNothingSent();
     expect(MonitorCheck::sole()->error)->toContain('Blocked unsafe');
+});
+
+it('does not count blocked unsafe URL checks toward consecutive outage failures', function () {
+    $user = User::factory()->create();
+    $household = Household::create(['user_id' => $user->id, 'name' => 'Home', 'time_zone' => 'UTC']);
+    $provider = Provider::create([
+        'household_id' => $household->id,
+        'name' => 'Moov',
+        'country_code' => 'ML',
+        'policy' => [],
+    ]);
+    $subscription = Subscription::create([
+        'household_id' => $household->id,
+        'provider_id' => $provider->id,
+        'name' => 'Fibre',
+        'account_reference' => 'ACC-BLOCK',
+        'monthly_price_minor' => 15000,
+        'currency' => 'XOF',
+        'billing_cycle' => 'monthly',
+        'billing_anchor_day' => 1,
+        'time_zone' => 'UTC',
+        'active' => true,
+        'monitor_enabled' => true,
+        'monitor_url' => 'http://100.64.0.1/status',
+    ]);
+
+    Http::fake([
+        'https://1.1.1.1/status' => Http::sequence()
+            ->push('Down', 503)
+            ->push('Still down', 503),
+    ]);
+
+    $service = app(UptimeMonitorService::class);
+
+    // Blocked check fails locally without opening an outage
+    $service->checkSubscription($subscription, CarbonImmutable::parse('2026-07-10 10:00:00 UTC'));
+    expect(Outage::count())->toBe(0);
+
+    // Switching to a valid URL and getting 1 real failure must NOT combine with the prior blocked check
+    $subscription->update(['monitor_url' => 'https://1.1.1.1/status']);
+    $service->checkSubscription($subscription, CarbonImmutable::parse('2026-07-10 10:05:00 UTC'));
+    expect(Outage::count())->toBe(0);
+
+    // A second real consecutive failure opens the monitor outage starting at the first real failure
+    $service->checkSubscription($subscription, CarbonImmutable::parse('2026-07-10 10:10:00 UTC'));
+    $outage = Outage::sole();
+    expect($outage->started_at->format('Y-m-d H:i'))->toBe('2026-07-10 10:05');
 });

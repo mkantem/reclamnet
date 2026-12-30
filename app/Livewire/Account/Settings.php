@@ -31,6 +31,8 @@ class Settings extends Component
 
     public string $email = '';
 
+    public string $profileCurrentPassword = '';
+
     public string $householdName = '';
 
     public string $householdTimeZone = 'UTC';
@@ -106,7 +108,10 @@ class Settings extends Component
         $this->email = Str::lower(trim($this->email));
 
         $user = $this->currentUser();
-        $data = $this->validate([
+        $oldEmail = $user->email;
+        $emailChanged = $this->email !== $oldEmail;
+
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
                 'required',
@@ -116,15 +121,43 @@ class Settings extends Component
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
+        ];
+
+        if ($emailChanged) {
+            $rules['profileCurrentPassword'] = ['required', 'string', 'current_password:web'];
+        }
+
+        $data = $this->validate($rules, [], [
+            'profileCurrentPassword' => 'current password',
         ]);
 
-        $emailChanged = $data['email'] !== $user->email;
+        if ($emailChanged) {
+            $throttleKey = 'verify-resend|'.$user->id;
 
-        $user->forceFill([
-            'name' => trim($data['name']),
-            'email' => $data['email'],
-            'email_verified_at' => $emailChanged ? null : $user->email_verified_at,
-        ])->save();
+            if (RateLimiter::tooManyAttempts($throttleKey, 3)) {
+                $seconds = RateLimiter::availableIn($throttleKey);
+
+                throw ValidationException::withMessages([
+                    'email' => __('Too many verification email requests. Try again in :seconds seconds.', ['seconds' => $seconds]),
+                ]);
+            }
+
+            RateLimiter::hit($throttleKey, 60);
+        }
+
+        DB::transaction(function () use ($user, $data, $emailChanged, $oldEmail): void {
+            $user->forceFill([
+                'name' => trim($data['name']),
+                'email' => $data['email'],
+                'email_verified_at' => $emailChanged ? null : $user->email_verified_at,
+            ])->save();
+
+            if ($emailChanged) {
+                DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))
+                    ->where('email', $oldEmail)
+                    ->delete();
+            }
+        });
 
         if ($emailChanged) {
             $user->sendEmailVerificationNotification();
@@ -132,6 +165,7 @@ class Settings extends Component
 
         $this->name = $user->name;
         $this->email = $user->email;
+        $this->reset('profileCurrentPassword');
         $this->profileStatus = 'Profile details saved.';
     }
 
@@ -214,14 +248,30 @@ class Settings extends Component
 
         $this->locale = $locale;
         $this->currentUser()->update(['locale' => $locale]);
+        session()->put('locale', $locale);
         App::setLocale($locale);
         $this->appearanceStatus = $locale === 'fr'
             ? 'Langue enregistrée (Français). Les dossiers PDF et la navigation utiliseront le français.'
             : 'Language saved (English). PDF dossiers and navigation will use English.';
+
+        $this->redirectRoute('account.settings', ['tab' => 'appearance']);
     }
 
     public function updatePassword(): void
     {
+        $user = $this->currentUser();
+        $throttleKey = 'password-change|'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'currentPassword' => __('Too many password change attempts. Try again in :seconds seconds.', ['seconds' => $seconds]),
+            ]);
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         $data = $this->validate([
             'currentPassword' => ['required', 'string', 'current_password:web'],
             'newPassword' => ['required', 'string', 'confirmed', Password::min(8)],
@@ -230,17 +280,43 @@ class Settings extends Component
             'newPassword' => 'new password',
         ]);
 
-        $this->currentUser()->update([
+        $user->forceFill([
             'password' => $data['newPassword'],
-        ]);
+            'remember_token' => Str::random(60),
+        ])->save();
 
+        Auth::logoutOtherDevices($data['newPassword']);
         Session::regenerate();
+
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table(config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->where('id', '!=', Session::getId())
+                ->delete();
+        }
+
+        RateLimiter::clear($throttleKey);
+
         $this->reset('currentPassword', 'newPassword', 'newPassword_confirmation');
         $this->passwordStatus = 'Password updated.';
     }
 
     public function logoutOtherSessions(): void
     {
+        $user = $this->currentUser();
+        $throttleKey = 'sessions-logout|'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'sessionsPassword' => __('Too many attempts. Try again in :seconds seconds.', ['seconds' => $seconds]),
+            ]);
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         $data = $this->validate([
             'sessionsPassword' => ['required', 'string', 'current_password:web'],
         ], [], [
@@ -252,10 +328,12 @@ class Settings extends Component
         if (config('session.driver') === 'database') {
             DB::connection(config('session.connection'))
                 ->table(config('session.table', 'sessions'))
-                ->where('user_id', $this->currentUser()->id)
+                ->where('user_id', $user->id)
                 ->where('id', '!=', Session::getId())
                 ->delete();
         }
+
+        RateLimiter::clear($throttleKey);
 
         $this->reset('sessionsPassword');
         $this->sessionsStatus = 'Signed out of all other browser sessions.';
@@ -263,6 +341,19 @@ class Settings extends Component
 
     public function deleteAccount(): void
     {
+        $user = $this->currentUser();
+        $throttleKey = 'account-delete|'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'deletePassword' => __('Too many account deletion attempts. Try again in :seconds seconds.', ['seconds' => $seconds]),
+            ]);
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         $this->validate([
             'deletePassword' => ['required', 'string', 'current_password:web'],
             'deleteConfirmation' => ['required', 'in:DELETE'],
@@ -272,15 +363,12 @@ class Settings extends Component
             'deletePassword' => 'current password',
         ]);
 
-        $user = $this->currentUser();
-        $evidencePaths = Evidence::query()
-            ->whereHas('outage.subscription.household', fn ($query) => $query->where('user_id', $user->id))
-            ->pluck('stored_name')
-            ->all();
+        $evidencePaths = DB::transaction(function () use ($user): array {
+            $paths = Evidence::query()
+                ->whereHas('outage.subscription.household', fn ($query) => $query->where('user_id', $user->id))
+                ->pluck('stored_name')
+                ->all();
 
-        Auth::guard('web')->logout();
-
-        DB::transaction(function () use ($user): void {
             if (config('session.driver') === 'database') {
                 DB::connection(config('session.connection'))
                     ->table(config('session.table', 'sessions'))
@@ -288,8 +376,18 @@ class Settings extends Component
                     ->delete();
             }
 
+            DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))
+                ->where('email', $user->email)
+                ->delete();
+
             $user->delete();
+
+            return $paths;
         });
+
+        RateLimiter::clear($throttleKey);
+        $user->setRememberToken('');
+        Auth::guard('web')->logout();
 
         $disk = Storage::disk('evidence');
         foreach ($evidencePaths as $path) {

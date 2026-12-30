@@ -52,7 +52,7 @@ return [
             'root' => storage_path('app/evidence'),
             'serve' => false,
             'throw' => false,
-            'report' => false,
+            'report' => true,
         ],
 
         's3' => [

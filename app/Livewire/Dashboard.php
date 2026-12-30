@@ -9,6 +9,7 @@ use App\Support\Money;
 use Brick\Math\BigInteger;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -22,24 +23,36 @@ class Dashboard extends Component
     {
         $outage = app(CurrentHousehold::class)->outage($outageId);
 
-        if ($outage->restored_at !== null) {
-            return;
-        }
+        DB::transaction(function () use ($outage): void {
+            $lockedOutage = Outage::whereKey($outage->id)->lockForUpdate()->firstOrFail();
 
-        $restoredAt = Carbon::now();
+            if ($lockedOutage->restored_at !== null) {
+                return;
+            }
 
-        if ($restoredAt->lt($outage->started_at)) {
-            $restoredAt = $outage->started_at->copy();
-        }
+            $linkedToLockedClaim = $lockedOutage->claimItems()
+                ->whereHas('claim', fn ($query) => $query->where('status', '!=', 'draft'))
+                ->exists();
 
-        if ($outage->reported_at !== null && $restoredAt->lt($outage->reported_at)) {
-            $restoredAt = $outage->reported_at->copy();
-        }
+            if ($linkedToLockedClaim) {
+                return;
+            }
 
-        $outage->update([
-            'restored_at' => $restoredAt,
-            'status' => 'restored',
-        ]);
+            $restoredAt = Carbon::now();
+
+            if ($restoredAt->lt($lockedOutage->started_at)) {
+                $restoredAt = $lockedOutage->started_at->copy();
+            }
+
+            if ($lockedOutage->reported_at !== null && $restoredAt->lt($lockedOutage->reported_at)) {
+                $restoredAt = $lockedOutage->reported_at->copy();
+            }
+
+            $lockedOutage->update([
+                'restored_at' => $restoredAt,
+                'status' => 'restored',
+            ]);
+        });
     }
 
     public function render(): View
@@ -81,12 +94,17 @@ class Dashboard extends Component
         $windowStart = $now->copy()->subDays(30);
         $outageCount = (clone $outageQuery)->whereBetween('started_at', [$windowStart, $now])->count();
 
-        $totalMinutes = $outageQuery->where('status', 'restored')
+        $totalMinutes = (int) $outageQuery->where('status', 'restored')
+            ->whereNotNull('restored_at')
             ->where('started_at', '<', $now)
             ->where('restored_at', '>', $windowStart)
             ->get(['started_at', 'restored_at'])
-            ->sum(fn (Outage $outage) => max(0, max($outage->started_at, $windowStart)
-                ->diffInMinutes(min($outage->restored_at, $now))));
+            ->sum(function (Outage $outage) use ($windowStart, $now): int {
+                $start = $outage->started_at->greaterThan($windowStart) ? $outage->started_at : $windowStart;
+                $end = $outage->restored_at->lessThan($now) ? $outage->restored_at : $now;
+
+                return max(0, intdiv($end->getTimestamp() - $start->getTimestamp(), 60));
+            });
 
         $claimAmounts = $claimQuery->whereIn('status', [...self::APPROVED_CLAIM_STATUSES, ...self::PENDING_CLAIM_STATUSES])
             ->with('subscription:id,currency')

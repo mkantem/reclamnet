@@ -18,6 +18,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ClaimPdfController extends Controller
 {
@@ -29,6 +30,14 @@ class ClaimPdfController extends Controller
     ];
 
     private const MAX_EMBED_BYTES = 5 * 1024 * 1024;
+
+    private const MAX_EMBED_IMAGES = 12;
+
+    private const MAX_TOTAL_EMBED_BYTES = 10 * 1024 * 1024;
+
+    private const MAX_EMBED_DIMENSION = 4096;
+
+    private const MAX_EMBED_PIXELS = 16_000_000;
 
     public function show(
         Request $request,
@@ -60,7 +69,7 @@ class ClaimPdfController extends Controller
         Claim $claim,
         CurrentHousehold $household,
         ClaimGenerationService $service,
-    ): Response {
+    ): BinaryFileResponse {
         $locale = $this->resolveLocale($request);
         $payload = $this->buildPayload($claim, $household, $service, $locale);
         $pdfBinary = $this->renderPdfBinary($payload, $locale);
@@ -84,22 +93,29 @@ class ClaimPdfController extends Controller
                 continue;
             }
 
-            $bytes = $disk->get($path);
-
-            if ($bytes === null) {
-                continue;
-            }
-
-            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($evidence->original_name)) ?: 'evidence';
+            $safeName = $this->sanitizeArchiveFilename((string) $evidence->original_name);
             $entryName = sprintf('evidence/%02d-%s', $index + 1, $safeName);
 
             while (isset($usedNames[$entryName])) {
                 $entryName = sprintf('evidence/%02d-%d-%s', $index + 1, $evidence->id, $safeName);
             }
 
+            $localPath = $disk->path($path);
+
+            if (is_string($localPath) && is_file($localPath)) {
+                $zip->addFile($entryName, $localPath);
+            } else {
+                $bytes = $disk->get($path);
+
+                if ($bytes === null) {
+                    continue;
+                }
+
+                $zip->addFromString($entryName, $bytes);
+            }
+
             $usedNames[$entryName] = true;
             $attachedNames[] = $entryName;
-            $zip->addFromString($entryName, $bytes);
         }
 
         $zip->addFromString('README.txt', $this->buildManifest($scopedClaim, $summary, $pdfEntryName, $attachedNames, $locale));
@@ -112,11 +128,12 @@ class ClaimPdfController extends Controller
             $scopedClaim->period_start->format('Y-m-d'),
         );
 
-        return response($zip->toBinary(), 200, [
+        $tmpPath = $zip->toTempFile();
+
+        return response()->download($tmpPath, $filename, [
             'Content-Type' => 'application/zip',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ])->deleteFileAfterSend(true);
     }
 
     /**
@@ -149,6 +166,8 @@ class ClaimPdfController extends Controller
         $contacts = [];
         $evidenceEntries = [];
         $disk = Storage::disk('evidence');
+        $embeddedImageCount = 0;
+        $embeddedImageBytes = 0;
 
         foreach ($summary['outages'] as $index => $entry) {
             $outage = $entry['outage'];
@@ -170,7 +189,7 @@ class ClaimPdfController extends Controller
                     'outage_number' => $outageNumber,
                     'outage_started_at' => $outage->started_at,
                     'evidence' => $evidence,
-                    'data_uri' => $this->imageDataUri($evidence, $disk),
+                    'data_uri' => $this->imageDataUri($evidence, $disk, $embeddedImageCount, $embeddedImageBytes),
                 ];
             }
         }
@@ -255,8 +274,26 @@ class ClaimPdfController extends Controller
         return implode("\r\n", $lines)."\r\n";
     }
 
-    private function imageDataUri(Evidence $evidence, Filesystem $disk): ?string
+    private function sanitizeArchiveFilename(string $originalName): string
     {
+        $base = basename(str_replace('\\', '/', $originalName));
+        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $base) ?? '';
+        $safe = preg_replace('/\.{2,}/', '.', $safe) ?? '';
+        $safe = trim($safe, '._');
+
+        return $safe !== '' ? $safe : 'evidence';
+    }
+
+    private function imageDataUri(
+        Evidence $evidence,
+        Filesystem $disk,
+        int &$embeddedImageCount,
+        int &$embeddedImageBytes,
+    ): ?string {
+        if ($embeddedImageCount >= self::MAX_EMBED_IMAGES) {
+            return null;
+        }
+
         if (! in_array($evidence->mime_type, self::EMBEDDABLE_IMAGE_MIMES, true)) {
             return null;
         }
@@ -265,7 +302,11 @@ class ClaimPdfController extends Controller
             return null;
         }
 
-        if ($evidence->size_bytes > self::MAX_EMBED_BYTES) {
+        if ($evidence->mime_type === 'image/webp' && ! function_exists('imagecreatefromwebp')) {
+            return null;
+        }
+
+        if ($evidence->size_bytes > self::MAX_EMBED_BYTES || $embeddedImageBytes + max(0, (int) $evidence->size_bytes) > self::MAX_TOTAL_EMBED_BYTES) {
             return null;
         }
 
@@ -277,9 +318,36 @@ class ClaimPdfController extends Controller
 
         $contents = $disk->get($path);
 
-        if ($contents === null || strlen($contents) > self::MAX_EMBED_BYTES) {
+        if ($contents === null) {
             return null;
         }
+
+        $byteLength = strlen($contents);
+
+        if ($byteLength > self::MAX_EMBED_BYTES || $embeddedImageBytes + $byteLength > self::MAX_TOTAL_EMBED_BYTES) {
+            return null;
+        }
+
+        $imageSize = @getimagesizefromstring($contents);
+
+        if ($imageSize === false) {
+            return null;
+        }
+
+        [$width, $height] = $imageSize;
+
+        if (
+            $width <= 0
+            || $height <= 0
+            || $width > self::MAX_EMBED_DIMENSION
+            || $height > self::MAX_EMBED_DIMENSION
+            || ($width * $height) > self::MAX_EMBED_PIXELS
+        ) {
+            return null;
+        }
+
+        $embeddedImageCount++;
+        $embeddedImageBytes += $byteLength;
 
         return 'data:'.$evidence->mime_type.';base64,'.base64_encode($contents);
     }

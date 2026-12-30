@@ -4,22 +4,54 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8080:80"
+      - "8080:8080"
     environment:
       APP_NAME: "ReclamNet"
       APP_ENV: production
       APP_DEBUG: "false"
       APP_URL: "http://localhost:8080"
       APP_KEY: "${APP_KEY:?Set APP_KEY (generate with: php artisan key:generate --show)}"
-      SERVER_NAME: ":80"
+      SERVER_NAME: ":8080"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
       DB_CONNECTION: sqlite
       DB_DATABASE: /app/storage/app/database/database.sqlite
       SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-false}"
+      QUEUE_CONNECTION: sync
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
       EVIDENCE_STORAGE_QUOTA_MB: "${EVIDENCE_STORAGE_QUOTA_MB:-0}"
       REQUIRE_EMAIL_VERIFICATION: "${REQUIRE_EMAIL_VERIFICATION:-false}"
     volumes:
       - app_database:/app/storage/app/database
       - app_evidence:/app/storage/app/evidence
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      APP_NAME: "ReclamNet"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: "http://localhost:8080"
+      APP_KEY: "${APP_KEY:?Set APP_KEY (generate with: php artisan key:generate --show)}"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /app/storage/app/database/database.sqlite
+      QUEUE_CONNECTION: sync
+      SKIP_MIGRATIONS: "true"
+    volumes:
+      - app_database:/app/storage/app/database
+      - app_evidence:/app/storage/app/evidence
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
 volumes:

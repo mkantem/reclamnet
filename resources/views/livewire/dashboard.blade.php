@@ -145,7 +145,7 @@
                 <div class="dashboard-list">
                     @foreach ($recentOutages as $outage)
                         @php($classification = Outage::normalizeClassification($outage->classification))
-                        <article class="dashboard-list-row">
+                        <article class="dashboard-list-row" wire:key="dash-outage-{{ $outage->id }}">
                             <div class="dashboard-list-main">
                                 <div class="dashboard-list-title">
                                     <strong>{{ $outage->subscription->name }}</strong>
@@ -180,16 +180,16 @@
             @else
                 <div class="dashboard-list">
                     @foreach ($pendingClaims->take(4) as $claim)
-                        <article class="dashboard-list-row dashboard-claim-row">
+                        <article class="dashboard-list-row dashboard-claim-row" wire:key="dash-claim-{{ $claim->id }}">
                             <div class="dashboard-list-main">
                                 <div class="dashboard-list-title">
                                     <strong>{{ $claim->subscription->name }}</strong>
-                                    <span class="badge badge-{{ $claim->status === 'draft' ? 'muted' : 'warning' }}">{{ __(ucfirst(str_replace('_', ' ', $claim->status))) }}</span>
+                                    <span class="badge badge-{{ $claim->status === 'draft' ? 'muted' : 'warning' }}">{{ __(\App\Models\Claim::STATUSES[$claim->status] ?? ucfirst(str_replace('_', ' ', $claim->status))) }}</span>
                                 </div>
                                 <p>{{ $claim->period_start?->format('M j') }} – {{ $claim->period_end?->format('M j, Y') }}</p>
                                 <span>{{ $claim->requested_minor === null ? __('Amount not yet set') : Money::format($claim->requested_minor, $claim->subscription->currency).' '.__('requested') }}</span>
                             </div>
-                            <a class="button button-quiet" href="{{ route('claims.show', $claim) }}">{{ __('Open') }}</a>
+                            <a class="button button-quiet" href="{{ route('claims.show', $claim) }}">{{ __('Open claim') }}</a>
                         </article>
                     @endforeach
                 </div>
@@ -214,7 +214,7 @@
         @else
             <div class="dashboard-service-grid">
                 @foreach ($subscriptions as $subscription)
-                    <article class="dashboard-service">
+                    <article class="dashboard-service" wire:key="dash-sub-{{ $subscription->id }}">
                         <span class="dashboard-service-status" aria-hidden="true"></span>
                         <div>
                             <strong>{{ $subscription->name }}</strong>

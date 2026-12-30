@@ -17,14 +17,21 @@ class ForgotPassword extends Component
 
     public function sendResetLink(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $data = $this->validate([
             'email' => ['required', 'string', 'email'],
         ]);
 
-        $throttleKey = 'password-reset|'.Str::transliterate(Str::lower($data['email']).'|'.request()->ip());
+        $ip = (string) request()->ip();
+        $throttleKey = 'password-reset|'.Str::transliterate(Str::lower($data['email']).'|'.$ip);
+        $ipThrottleKey = 'password-reset-ip|'.$ip;
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($ipThrottleKey, 15)) {
+            $seconds = max(
+                RateLimiter::availableIn($throttleKey),
+                RateLimiter::availableIn($ipThrottleKey),
+            );
 
             throw ValidationException::withMessages([
                 'email' => "Too many reset requests. Try again in {$seconds} seconds.",
@@ -32,6 +39,7 @@ class ForgotPassword extends Component
         }
 
         RateLimiter::hit($throttleKey, 60);
+        RateLimiter::hit($ipThrottleKey, 60);
 
         Password::sendResetLink(['email' => $data['email']]);
 

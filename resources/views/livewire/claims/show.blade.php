@@ -145,7 +145,7 @@
                 @foreach ($summary['outages'] as $index => $entry)
                     @php($outage = $entry['outage'])
                     @php($classification = Outage::normalizeClassification($outage->classification))
-                    <article class="timeline-item">
+                    <article class="timeline-item" wire:key="claim-outage-{{ $entry['outage']->id }}">
                         <div class="timeline-meta">
                             <strong>#{{ $index + 1 }}</strong>
                             <span class="badge {{ $entry['result']->eligible ? 'badge-success' : 'badge-warning' }}">
@@ -171,7 +171,7 @@
                         <div class="card-actions">
                             <a class="button button-quiet" href="{{ route('outages.show', $outage) }}">{{ __('Open outage') }}</a>
                             @foreach ($outage->evidence as $evidence)
-                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">
+                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}" wire:key="claim-evidence-{{ $evidence->id }}">
                                     {{ __('Evidence:') }} {{ $evidence->original_name }}
                                 </a>
                             @endforeach

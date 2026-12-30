@@ -125,6 +125,10 @@
             </aside>
 
             <main class="main-content">
+                @if (session('status'))
+                    <p class="status-banner" role="status">{{ __(session('status')) }}</p>
+                @endif
+
                 {{ $slot }}
             </main>
         </div>

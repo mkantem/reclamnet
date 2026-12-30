@@ -7,12 +7,17 @@ use App\Models\Outage;
 use App\Models\Subscription;
 use App\Support\MonitorUrlValidator;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
 final class UptimeMonitorService
 {
     private const CONSECUTIVE_FAILURES_TO_OPEN = 2;
+
+    private const BLOCKED_URL_ERROR = 'Blocked unsafe or non-public monitor URL.';
+
+    private const MAX_RESPONSE_BYTES = 1_048_576;
 
     /**
      * @param  (callable(string): list<string>)|null  $dnsResolver
@@ -24,15 +29,16 @@ final class UptimeMonitorService
     ): MonitorCheck {
         $checkedAt = $now ?? CarbonImmutable::now();
         $url = trim((string) ($subscription->monitor_url ?? ''));
+        $target = MonitorUrlValidator::resolveSafeTarget($url, $dnsResolver);
 
-        if (! MonitorUrlValidator::isSafePublicUrl($url, $dnsResolver)) {
+        if ($target === null) {
             return MonitorCheck::create([
                 'subscription_id' => $subscription->id,
                 'checked_at' => $checkedAt,
                 'ok' => false,
                 'status_code' => null,
                 'latency_ms' => null,
-                'error' => 'Blocked unsafe or non-public monitor URL.',
+                'error' => self::BLOCKED_URL_ERROR,
             ]);
         }
 
@@ -43,10 +49,18 @@ final class UptimeMonitorService
         $startedNs = hrtime(true);
 
         try {
-            $response = Http::timeout(5)
+            $request = Http::connectTimeout(3)
+                ->timeout(5)
                 ->withoutRedirecting()
-                ->withHeaders(['User-Agent' => 'ConnectionRecordMonitor/1.0'])
-                ->get($url);
+                ->withHeaders(['User-Agent' => 'ConnectionRecordMonitor/1.0']);
+
+            $curlOptions = $this->buildCurlOptions($target['host'], $target['port'], $target['ips'][0]);
+
+            if ($curlOptions !== []) {
+                $request = $request->withOptions(['curl' => $curlOptions]);
+            }
+
+            $response = $request->get($target['url']);
 
             $latencyMs = (int) round((hrtime(true) - $startedNs) / 1_000_000);
             $statusCode = $response->status();
@@ -57,7 +71,7 @@ final class UptimeMonitorService
             }
         } catch (Throwable $exception) {
             $latencyMs = (int) round((hrtime(true) - $startedNs) / 1_000_000);
-            $error = mb_substr($exception->getMessage(), 0, 500);
+            $error = $this->classifyException($exception);
         }
 
         $check = MonitorCheck::create([
@@ -74,65 +88,137 @@ final class UptimeMonitorService
         return $check;
     }
 
+    /**
+     * @return array<int, mixed>
+     */
+    private function buildCurlOptions(string $host, int $port, string $pinnedIp): array
+    {
+        $options = [];
+        $formattedIp = str_contains($pinnedIp, ':') ? "[{$pinnedIp}]" : $pinnedIp;
+
+        if (defined('CURLOPT_RESOLVE') && filter_var($host, FILTER_VALIDATE_IP) === false) {
+            $options[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$formattedIp}"];
+        }
+
+        if (defined('CURLOPT_PROTOCOLS') && defined('CURLPROTO_HTTP') && defined('CURLPROTO_HTTPS')) {
+            $options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        }
+
+        if (defined('CURLOPT_MAXFILESIZE')) {
+            $options[CURLOPT_MAXFILESIZE] = self::MAX_RESPONSE_BYTES;
+        }
+
+        return $options;
+    }
+
+    private function classifyException(Throwable $exception): string
+    {
+        $message = strtolower($exception->getMessage());
+
+        if (
+            str_contains($message, 'timed out')
+            || str_contains($message, 'timeout')
+            || str_contains($message, 'curl error 28')
+        ) {
+            return 'Connection timed out.';
+        }
+
+        if (
+            str_contains($message, 'ssl')
+            || str_contains($message, 'tls')
+            || str_contains($message, 'certificate')
+            || str_contains($message, 'curl error 35')
+            || str_contains($message, 'curl error 51')
+            || str_contains($message, 'curl error 58')
+            || str_contains($message, 'curl error 60')
+        ) {
+            return 'TLS/SSL verification failed.';
+        }
+
+        if (
+            str_contains($message, 'maximum file size exceeded')
+            || str_contains($message, 'curl error 63')
+        ) {
+            return 'Response exceeded size limit.';
+        }
+
+        return 'Connection failed.';
+    }
+
     private function reconcileOutageState(
         Subscription $subscription,
         MonitorCheck $latestCheck,
         CarbonImmutable $checkedAt,
     ): void {
-        if ($latestCheck->ok) {
-            $openMonitorOutage = $subscription->outages()
-                ->where('source', 'monitor')
-                ->whereNull('restored_at')
-                ->latest('started_at')
+        DB::transaction(function () use ($subscription, $latestCheck, $checkedAt): void {
+            $lockedSubscription = Subscription::query()
+                ->whereKey($subscription->id)
+                ->lockForUpdate()
                 ->first();
 
-            if ($openMonitorOutage !== null) {
-                $restoredAt = $checkedAt->lessThan($openMonitorOutage->started_at)
-                    ? CarbonImmutable::instance($openMonitorOutage->started_at)
-                    : $checkedAt;
-
-                $openMonitorOutage->update([
-                    'restored_at' => $restoredAt,
-                    'status' => 'restored',
-                ]);
+            if ($lockedSubscription === null) {
+                return;
             }
 
-            return;
-        }
+            if ($latestCheck->ok) {
+                $openMonitorOutages = $lockedSubscription->outages()
+                    ->where('source', 'monitor')
+                    ->whereNull('restored_at')
+                    ->orderBy('started_at')
+                    ->get();
 
-        $hasOpenOutage = $subscription->outages()
-            ->where(function ($query): void {
-                $query->whereNull('restored_at')
-                    ->orWhereIn('status', ['open', 'active']);
-            })
-            ->exists();
+                foreach ($openMonitorOutages as $openMonitorOutage) {
+                    $restoredAt = $checkedAt->lessThan($openMonitorOutage->started_at)
+                        ? CarbonImmutable::instance($openMonitorOutage->started_at)
+                        : $checkedAt;
 
-        if ($hasOpenOutage) {
-            return;
-        }
+                    $openMonitorOutage->update([
+                        'restored_at' => $restoredAt,
+                        'status' => 'restored',
+                    ]);
+                }
 
-        $recentChecks = $subscription->monitorChecks()
-            ->latest('checked_at')
-            ->latest('id')
-            ->limit(self::CONSECUTIVE_FAILURES_TO_OPEN)
-            ->get();
+                return;
+            }
 
-        if (
-            $recentChecks->count() < self::CONSECUTIVE_FAILURES_TO_OPEN
-            || $recentChecks->contains(fn (MonitorCheck $check): bool => $check->ok)
-        ) {
-            return;
-        }
+            $hasOpenOutage = $lockedSubscription->outages()
+                ->where(function ($query): void {
+                    $query->whereNull('restored_at')
+                        ->orWhereIn('status', ['open', 'active']);
+                })
+                ->exists();
 
-        $firstFailureAt = $recentChecks->last()->checked_at;
+            if ($hasOpenOutage) {
+                return;
+            }
 
-        Outage::create([
-            'subscription_id' => $subscription->id,
-            'started_at' => $firstFailureAt,
-            'status' => 'open',
-            'source' => 'monitor',
-            'classification' => 'provider_network',
-            'notes' => 'Automatically opened after '.self::CONSECUTIVE_FAILURES_TO_OPEN.' consecutive failed uptime checks.',
-        ]);
+            $recentChecks = $lockedSubscription->monitorChecks()
+                ->where(function ($query): void {
+                    $query->whereNull('error')
+                        ->orWhere('error', '!=', self::BLOCKED_URL_ERROR);
+                })
+                ->latest('checked_at')
+                ->latest('id')
+                ->limit(self::CONSECUTIVE_FAILURES_TO_OPEN)
+                ->get();
+
+            if (
+                $recentChecks->count() < self::CONSECUTIVE_FAILURES_TO_OPEN
+                || $recentChecks->contains(fn (MonitorCheck $check): bool => $check->ok)
+            ) {
+                return;
+            }
+
+            $firstFailureAt = $recentChecks->last()->checked_at;
+
+            Outage::create([
+                'subscription_id' => $lockedSubscription->id,
+                'started_at' => $firstFailureAt,
+                'status' => 'open',
+                'source' => 'monitor',
+                'classification' => 'provider_network',
+                'notes' => 'Automatically opened after '.self::CONSECUTIVE_FAILURES_TO_OPEN.' consecutive failed uptime checks.',
+            ]);
+        });
     }
 }

@@ -249,11 +249,12 @@
                     </td>
                 </tr>
             @endif
-            @if (! empty($provider->contacts))
+            @php($providerContacts = array_filter([$provider->contacts['telephone'] ?? null, $provider->contacts['email'] ?? null, $provider->website ?? null]))
+            @if ($providerContacts !== [])
                 <tr>
                     <td class="meta-label">{{ __('reclamation.provider_contact') }}</td>
                     <td colspan="3">
-                        {{ implode(' · ', array_filter([$provider->contacts['telephone'] ?? null, $provider->contacts['email'] ?? null, $provider->website ?? null])) }}
+                        {{ implode(' · ', $providerContacts) }}
                     </td>
                 </tr>
             @endif

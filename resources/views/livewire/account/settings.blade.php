@@ -91,6 +91,11 @@
                             </div>
                         </div>
                         <div class="field field-full">
+                            <label for="profile-current-password">{{ __('Current password (required to change email)') }}</label>
+                            <input id="profile-current-password" wire:model="profileCurrentPassword" type="password" autocomplete="current-password">
+                            @error('profileCurrentPassword') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="field field-full">
                             <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="updateProfile">
                                 <span wire:loading.remove wire:target="updateProfile">{{ __('Save profile') }}</span>
                                 <span wire:loading wire:target="updateProfile">{{ __('Saving…') }}</span>
@@ -359,7 +364,7 @@
                 @else
                     <div class="timeline-list session-list">
                         @foreach ($sessions as $session)
-                            <article class="timeline-item session-item">
+                            <article class="timeline-item session-item" wire:key="session-{{ $session['id'] }}">
                                 <div>
                                     <p class="timeline-title">
                                         {{ $session['device'] }}

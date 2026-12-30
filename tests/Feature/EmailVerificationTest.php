@@ -86,7 +86,7 @@ it('resends the verification email from the verification notice endpoint', funct
     $user = User::factory()->unverified()->create();
 
     $this->actingAs($user)
-        ->from(route('verification.notice'))
+        ->withHeader('Referer', 'https://evil.example/phish')
         ->post(route('verification.send'))
         ->assertRedirect(route('verification.notice'))
         ->assertSessionHas('status');
@@ -126,6 +126,7 @@ it('clears email_verified_at and sends a VerifyEmail notification when changing 
 
     $user = User::factory()->create([
         'email' => 'old@example.com',
+        'password' => 'secret-pass-123',
         'email_verified_at' => now(),
     ]);
 
@@ -133,6 +134,7 @@ it('clears email_verified_at and sends a VerifyEmail notification when changing 
 
     Livewire::test(Settings::class)
         ->set('email', 'new@example.com')
+        ->set('profileCurrentPassword', 'secret-pass-123')
         ->call('updateProfile')
         ->assertHasNoErrors();
 

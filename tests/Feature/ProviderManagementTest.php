@@ -142,3 +142,32 @@ it('clears fixed_credit_minor when switching to a proportional preset and preser
         ->and($provider->policyDefinition()->creditUnit)->toBe('hour')
         ->and($provider->policyDefinition()->rounding)->toBe('exact');
 });
+
+it('rejects non-http website schemes and out-of-range numeric bounds on ProviderForm', function () {
+    Livewire::test(ProviderForm::class)
+        ->set('name', 'TestNet')
+        ->set('countryCode', 'ML')
+        ->set('website', 'javascript:alert(1)')
+        ->set('responseTargetMinutes', '600000')
+        ->set('restorationTargetMinutes', '600000')
+        ->set('policy', array_merge(validPolicy(), [
+            'minimum_outage_minutes' => 600000,
+            'deductible_minutes_per_incident' => 600000,
+            'compensation_threshold_minutes' => 600000,
+            'fixed_credit_minor' => 2000000000000,
+            'maximum_credit_per_period_minor' => 2000000000000,
+        ]))
+        ->call('save')
+        ->assertHasErrors([
+            'website',
+            'responseTargetMinutes',
+            'restorationTargetMinutes',
+            'policy.minimum_outage_minutes',
+            'policy.deductible_minutes_per_incident',
+            'policy.compensation_threshold_minutes',
+            'policy.fixed_credit_minor',
+            'policy.maximum_credit_per_period_minor',
+        ]);
+
+    expect(Provider::where('name', 'TestNet')->exists())->toBeFalse();
+});

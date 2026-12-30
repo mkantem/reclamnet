@@ -62,7 +62,9 @@ APP_KEY="base64:YOUR_GENERATED_KEY" docker compose up -d --build
 
 3. Open `http://localhost:8080`.
 
-For Coolify or reverse-proxy hosting, deploy directly from `Dockerfile`, set `APP_KEY`, `APP_URL`, and `SERVER_NAME=:80`, and mount persistent volumes at `/app/storage/app/database` and `/app/storage/app/evidence`.
+`docker-compose.yml` also starts a `scheduler` service (`php artisan schedule:work`) sharing the database and evidence volumes for automatic uptime monitoring.
+
+For Coolify or reverse-proxy hosting, deploy directly from `Dockerfile`, set `APP_KEY`, `APP_URL`, `SERVER_NAME=:8080`, `TRUSTED_PROXIES=*` (or your reverse proxy IP/CIDR), and `SESSION_SECURE_COOKIE=true` (when served over HTTPS), and mount persistent volumes at `/app/storage/app/database` and `/app/storage/app/evidence`.
 
 ### Production Mail (Password Reset & Email Verification)
 
@@ -91,7 +93,7 @@ REQUIRE_EMAIL_VERIFICATION=true
 
 ### Automatic Uptime Monitoring
 
-To automatically check subscriptions with monitoring enabled every 5 minutes (opening an outage after 2 consecutive failed HTTP checks and auto-restoring when reachable again), run Laravel's scheduler:
+To automatically check subscriptions with monitoring enabled every 5 minutes (opening an outage after 2 consecutive failed HTTP checks and auto-restoring when reachable again), run Laravel's scheduler (included automatically via the `scheduler` service in `docker-compose.yml`):
 
 ```bash
 php artisan schedule:work

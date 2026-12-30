@@ -3,13 +3,17 @@
 namespace App\Livewire\Claims;
 
 use App\Domain\Claims\ClaimGenerationService;
+use App\Models\Claim;
 use App\Models\Subscription;
 use App\Services\CurrentHousehold;
 use Carbon\CarbonImmutable;
+use DateTimeZone;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
+use Throwable;
 
 class ClaimForm extends Component
 {
@@ -26,6 +30,11 @@ class ClaimForm extends Component
     public bool $allowOverlap = false;
 
     public bool $requestedMinorTouched = false;
+
+    private ?string $cachedPreviewKey = null;
+
+    /** @var array<string, mixed>|null */
+    private ?array $cachedPreview = null;
 
     public function mount(ClaimGenerationService $service): void
     {
@@ -99,17 +108,28 @@ class ClaimForm extends Component
     {
         $data = $this->validate();
         $subscription = app(CurrentHousehold::class)->subscription((int) $data['subscriptionId']);
-        $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodStart']);
-        $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['periodEnd']);
+        $bounds = $this->parsePeriodBounds($subscription, $data['periodStart'], $data['periodEnd']);
 
-        if (! $this->allowOverlap && $service->overlappingClaims($subscription, $start, $end)->isNotEmpty()) {
+        if ($bounds === null) {
             throw ValidationException::withMessages([
-                'allowOverlap' => 'This period overlaps an existing claim. Confirm the override checkbox to create it anyway.',
+                'periodEnd' => 'The claim period end must be after the period start.',
             ]);
         }
 
-        $requestedMinor = $data['requestedMinor'] === '' ? null : (int) $data['requestedMinor'];
-        $claim = $service->createClaim($subscription, $start, $end, $requestedMinor, $data['notes']);
+        [$start, $end] = $bounds;
+        $requestedMinor = ($data['requestedMinor'] === null || $data['requestedMinor'] === '') ? null : (int) $data['requestedMinor'];
+
+        $claim = DB::transaction(function () use ($service, $subscription, $start, $end, $requestedMinor, $data): Claim {
+            $lockedSubscription = Subscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
+
+            if (! $this->allowOverlap && $service->overlappingClaims($lockedSubscription, $start, $end)->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'allowOverlap' => 'This period overlaps an existing claim. Confirm the override checkbox to create it anyway.',
+                ]);
+            }
+
+            return $service->createClaim($lockedSubscription, $start, $end, $requestedMinor, $data['notes']);
+        });
 
         $this->redirectRoute('claims.show', $claim, navigate: true);
     }
@@ -144,7 +164,7 @@ class ClaimForm extends Component
             ],
             'periodStart' => ['required', 'date_format:Y-m-d\TH:i'],
             'periodEnd' => ['required', 'date_format:Y-m-d\TH:i', 'after:periodStart'],
-            'requestedMinor' => ['nullable', 'integer', 'min:0'],
+            'requestedMinor' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }
@@ -167,20 +187,67 @@ class ClaimForm extends Component
     /** @return array<string, mixed>|null */
     private function preview(ClaimGenerationService $service): ?array
     {
+        $key = $this->subscriptionId.'|'.$this->periodStart.'|'.$this->periodEnd;
+
+        if ($this->cachedPreviewKey === $key) {
+            return $this->cachedPreview;
+        }
+
+        $this->cachedPreviewKey = $key;
+        $this->cachedPreview = null;
+
         $subscription = $this->selectedSubscription();
 
         if ($subscription === null || $this->periodStart === '' || $this->periodEnd === '') {
             return null;
         }
 
-        $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->periodStart);
-        $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->periodEnd);
+        $bounds = $this->parsePeriodBounds($subscription, $this->periodStart, $this->periodEnd);
 
-        if ($start === false || $end === false || $end->lessThanOrEqualTo($start)) {
+        if ($bounds === null) {
             return null;
         }
 
-        return $service->evaluatePeriod($subscription, $start, $end);
+        [$start, $end] = $bounds;
+
+        return $this->cachedPreview = $service->evaluatePeriod($subscription, $start, $end);
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable}|null */
+    private function parsePeriodBounds(Subscription $subscription, string $periodStart, string $periodEnd): ?array
+    {
+        $tz = $this->subscriptionTimeZone($subscription);
+
+        try {
+            $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $periodStart, $tz);
+            $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $periodEnd, $tz);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($start === false || $end === false) {
+            return null;
+        }
+
+        $startUtc = $start->startOfMinute()->utc();
+        $endUtc = $end->startOfMinute()->utc();
+
+        if ($endUtc->lessThanOrEqualTo($startUtc)) {
+            return null;
+        }
+
+        return [$startUtc, $endUtc];
+    }
+
+    private function subscriptionTimeZone(Subscription $subscription): string
+    {
+        $tz = trim((string) $subscription->time_zone);
+
+        if ($tz !== '' && in_array($tz, DateTimeZone::listIdentifiers(), true)) {
+            return $tz;
+        }
+
+        return 'UTC';
     }
 
     private function syncSuggestedAmount(ClaimGenerationService $service): void

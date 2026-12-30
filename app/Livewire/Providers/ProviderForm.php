@@ -5,13 +5,16 @@ namespace App\Livewire\Providers;
 use App\Domain\Policies\ProviderPolicy;
 use App\Models\Provider;
 use App\Services\CurrentHousehold;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class ProviderForm extends Component
 {
+    #[Locked]
     public ?Provider $provider = null;
 
     public string $name = '';
@@ -60,6 +63,7 @@ class ProviderForm extends Component
 
     public string $selectedPreset = '';
 
+    #[Locked]
     public string $presetStatus = '';
 
     public function mount(?Provider $provider = null): void
@@ -95,13 +99,15 @@ class ProviderForm extends Component
             return;
         }
 
-        $preset = config('provider_presets.'.$this->selectedPreset);
+        $presets = config('provider_presets', []);
 
-        if (! is_array($preset)) {
+        if (! is_array($presets) || ! array_key_exists($this->selectedPreset, $presets) || ! is_array($presets[$this->selectedPreset])) {
             $this->presetStatus = '';
 
             return;
         }
+
+        $preset = $presets[$this->selectedPreset];
 
         $this->resetErrorBag();
 
@@ -167,14 +173,17 @@ class ProviderForm extends Component
         $provider->fill([
             'name' => $data['name'],
             'country_code' => Str::upper($data['countryCode']),
-            'website' => $data['website'] ?: null,
-            'contacts' => array_filter(['telephone' => $data['telephone'], 'email' => $data['email']]),
+            'website' => ($data['website'] ?? '') === '' ? null : $data['website'],
+            'contacts' => array_filter(
+                ['telephone' => $data['telephone'], 'email' => $data['email']],
+                fn (?string $v): bool => $v !== null && $v !== '',
+            ),
             'office' => $data['office'] === '' ? null : ['address' => $data['office']],
             'complaint_channels' => $this->lines($data['contactChannels']),
-            'ticket_pattern' => $data['ticketPattern'] ?: null,
+            'ticket_pattern' => ($data['ticketPattern'] ?? '') === '' ? null : $data['ticketPattern'],
             'response_target_minutes' => $data['responseTargetMinutes'] === '' ? null : (int) $data['responseTargetMinutes'],
             'restoration_target_minutes' => $data['restorationTargetMinutes'] === '' ? null : (int) $data['restorationTargetMinutes'],
-            'claim_instructions' => $data['claimInstructions'] ?: null,
+            'claim_instructions' => ($data['claimInstructions'] ?? '') === '' ? null : $data['claimInstructions'],
             'required_evidence' => $this->lines($data['evidenceRequirements']),
             'policy' => $policy,
         ])->save();
@@ -190,13 +199,17 @@ class ProviderForm extends Component
 
         $provider = app(CurrentHousehold::class)->provider($this->provider->id);
 
-        if ($provider->subscriptions()->exists()) {
-            throw ValidationException::withMessages([
-                'providerDelete' => 'Cannot delete a provider while subscriptions still use it.',
-            ]);
-        }
+        DB::transaction(function () use ($provider): void {
+            $lockedProvider = Provider::whereKey($provider->id)->lockForUpdate()->firstOrFail();
 
-        $provider->delete();
+            if ($lockedProvider->subscriptions()->exists()) {
+                throw ValidationException::withMessages([
+                    'providerDelete' => 'Cannot delete a provider while subscriptions still use it.',
+                ]);
+            }
+
+            $lockedProvider->delete();
+        });
 
         $this->redirectRoute('providers.index', navigate: true);
     }
@@ -213,30 +226,31 @@ class ProviderForm extends Component
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'countryCode' => ['required', 'string', 'size:2'],
-            'website' => ['nullable', 'url', 'max:255'],
+            'countryCode' => ['required', 'string', 'size:2', 'alpha:ascii'],
+            'website' => ['nullable', 'url:http,https', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'office' => ['nullable', 'string'],
-            'contactChannels' => ['nullable', 'string'],
+            'office' => ['nullable', 'string', 'max:5000'],
+            'contactChannels' => ['nullable', 'string', 'max:5000'],
             'ticketPattern' => ['nullable', 'string', 'max:255'],
-            'responseTargetMinutes' => ['nullable', 'integer', 'min:0'],
-            'restorationTargetMinutes' => ['nullable', 'integer', 'min:0'],
-            'claimInstructions' => ['nullable', 'string'],
-            'evidenceRequirements' => ['nullable', 'string'],
-            'policyNotes' => ['nullable', 'string'],
+            'responseTargetMinutes' => ['nullable', 'integer', 'min:0', 'max:525600'],
+            'restorationTargetMinutes' => ['nullable', 'integer', 'min:0', 'max:525600'],
+            'claimInstructions' => ['nullable', 'string', 'max:5000'],
+            'evidenceRequirements' => ['nullable', 'string', 'max:5000'],
+            'policyNotes' => ['nullable', 'string', 'max:5000'],
+            'excludedClassifications' => ['nullable', 'string', 'max:1000'],
             'policy' => ['required', 'array'],
             'policy.eligibility_start' => ['required', 'in:outage_start,first_report'],
             'policy.require_customer_service_report' => ['required', 'boolean'],
-            'policy.minimum_outage_minutes' => ['required', 'integer', 'min:0'],
-            'policy.deductible_minutes_per_incident' => ['required', 'integer', 'min:0'],
+            'policy.minimum_outage_minutes' => ['required', 'integer', 'min:0', 'max:525600'],
+            'policy.deductible_minutes_per_incident' => ['required', 'integer', 'min:0', 'max:525600'],
             'policy.credit_unit' => ['required', 'in:hour,day'],
             'policy.rounding' => ['required', 'in:floor,ceil,exact'],
             'policy.credit_method' => ['required', 'in:proportional_monthly,fixed_per_unit'],
-            'policy.fixed_credit_minor' => ['nullable', 'integer', 'min:0'],
-            'policy.maximum_credit_per_period_minor' => ['nullable', 'integer', 'min:0'],
+            'policy.fixed_credit_minor' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
+            'policy.maximum_credit_per_period_minor' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
             'policy.accumulation' => ['required', 'in:billing_period,carry_forward'],
-            'policy.compensation_threshold_minutes' => ['required', 'integer', 'min:0'],
+            'policy.compensation_threshold_minutes' => ['required', 'integer', 'min:0', 'max:525600'],
             'policy.excluded_classifications' => ['present', 'array'],
             'policy.excluded_classifications.*' => ['string'],
         ];
@@ -267,6 +281,9 @@ class ProviderForm extends Component
     /** @return list<string> */
     private function lines(string $value): array
     {
-        return array_values(array_filter(array_map('trim', preg_split('/\R/', $value) ?: [])));
+        return array_values(array_filter(
+            array_map('trim', preg_split('/\R/', $value) ?: []),
+            fn (string $line): bool => $line !== '',
+        ));
     }
 }

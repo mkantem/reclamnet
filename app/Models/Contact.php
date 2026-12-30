@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Contact extends Model
 {
+    protected $attributes = [
+        'contacted' => true,
+    ];
+
     protected $fillable = [
         'outage_id', 'occurred_at', 'channel', 'contacted', 'ticket_reference', 'summary',
     ];

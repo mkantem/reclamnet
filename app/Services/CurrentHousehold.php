@@ -16,6 +16,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class CurrentHousehold
 {
+    private ?int $cachedUserId = null;
+
+    private ?int $cachedHouseholdId = null;
+
+    private bool $hasCachedHousehold = false;
+
     public function id(): int
     {
         return $this->idOrNull() ?? throw new NotFoundHttpException;
@@ -26,13 +32,29 @@ class CurrentHousehold
         $userId = Auth::id();
 
         if ($userId === null) {
+            $this->cachedUserId = null;
+            $this->cachedHouseholdId = null;
+            $this->hasCachedHousehold = false;
+
             return null;
         }
 
-        return Household::query()
-            ->where('user_id', $userId)
+        $normalizedUserId = (int) $userId;
+
+        if ($this->hasCachedHousehold && $this->cachedUserId === $normalizedUserId) {
+            return $this->cachedHouseholdId;
+        }
+
+        $householdId = Household::query()
+            ->where('user_id', $normalizedUserId)
             ->orderBy('id')
             ->value('id');
+
+        $this->cachedUserId = $normalizedUserId;
+        $this->cachedHouseholdId = $householdId !== null ? (int) $householdId : null;
+        $this->hasCachedHousehold = true;
+
+        return $this->cachedHouseholdId;
     }
 
     public function ensureForCurrentUser(): Household
@@ -54,10 +76,10 @@ class CurrentHousehold
             ->first();
 
         if ($existing !== null) {
-            return $existing;
+            return $this->rememberForUser($user, $existing);
         }
 
-        return DB::transaction(function () use ($user): Household {
+        $household = DB::transaction(function () use ($user): Household {
             $owned = Household::query()
                 ->where('user_id', $user->id)
                 ->orderBy('id')
@@ -86,6 +108,22 @@ class CurrentHousehold
                 'time_zone' => 'UTC',
             ]);
         });
+
+        return $this->rememberForUser($user, $household);
+    }
+
+    private function rememberForUser(User $user, Household $household): Household
+    {
+        $userId = (int) $user->id;
+        $authUserId = Auth::id();
+
+        if (($authUserId !== null && (int) $authUserId === $userId) || $this->cachedUserId === $userId) {
+            $this->cachedUserId = $userId;
+            $this->cachedHouseholdId = (int) $household->id;
+            $this->hasCachedHousehold = true;
+        }
+
+        return $household;
     }
 
     /** @return Builder<Provider> */

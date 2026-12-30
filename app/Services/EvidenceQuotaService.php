@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class EvidenceQuotaService
 {
@@ -31,6 +32,10 @@ class EvidenceQuotaService
 
     public function assertCanStore(CurrentHousehold $household, int $incomingBytes): void
     {
+        if ($incomingBytes < 0) {
+            throw new InvalidArgumentException('Incoming evidence size must be non-negative.');
+        }
+
         $limit = $this->limitBytes();
 
         if ($limit === null) {

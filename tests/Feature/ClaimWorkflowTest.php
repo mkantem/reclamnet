@@ -256,3 +256,58 @@ it('calculates cumulative full days across partial-day outages and excludes ongo
 
     expect($claim->requested_minor)->toBe(500);
 });
+
+it('merges overlapping outages so durations and credits are never double-counted', function () {
+    $subscription = claimTestSubscription();
+
+    Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-01 00:00:00',
+        'restored_at' => '2026-07-03 00:00:00',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+    ]);
+    Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-02 00:00:00',
+        'restored_at' => '2026-07-04 00:00:00',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+    ]);
+
+    $summary = app(ClaimGenerationService::class)->evaluatePeriod(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+    );
+
+    expect($summary['total_recorded_minutes'])->toBe(3 * 1440)
+        ->and($summary['total_eligible_minutes'])->toBe(3 * 1440)
+        ->and($summary['coverage_percent'])->toBe(10.0)
+        ->and($summary['meets_full_month_threshold'])->toBeFalse()
+        ->and($summary['billable_units'])->toBe(3)
+        ->and($summary['calculated_deduction_minor'])->toBe(1500);
+});
+
+it('validates claim generation inputs for presets, sub-minute periods, and negative requested amounts', function () {
+    $subscription = claimTestSubscription();
+    $service = app(ClaimGenerationService::class);
+
+    expect(fn () => $service->presetPeriod($subscription, 'unsupported_preset'))
+        ->toThrow(InvalidArgumentException::class);
+
+    expect(fn () => $service->evaluatePeriod(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-01 00:00:30'),
+    ))->toThrow(InvalidArgumentException::class);
+
+    expect(fn () => $service->createClaim(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+        requestedMinor: -100,
+    ))->toThrow(InvalidArgumentException::class);
+});

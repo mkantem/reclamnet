@@ -543,5 +543,9 @@
     "Back to home": "Retour à l’accueil",
     "By creating an account, you agree to the :terms and :privacy.": "En créant un compte, vous acceptez les :terms et la :privacy.",
     "How ReclamNet stores, isolates, exports, and deletes your household outage records and evidence files.": "Comment ReclamNet stocke, isole, exporte et supprime vos coupures et fichiers de preuve.",
-    "Terms of use, non-legal-advice notice, fair-use limits, and GNU AGPL-3.0 license terms for ReclamNet.": "Conditions d’utilisation, absence de conseil juridique, limites d’usage raisonnable et licence GNU AGPL-3.0 de ReclamNet."
+    "Terms of use, non-legal-advice notice, fair-use limits, and GNU AGPL-3.0 license terms for ReclamNet.": "Conditions d’utilisation, absence de conseil juridique, limites d’usage raisonnable et licence GNU AGPL-3.0 de ReclamNet.",
+    "Non-payment suspension": "Suspension pour impayé",
+    "Open claim": "Ouvrir la réclamation",
+    "Current password (required to change email)": "Mot de passe actuel (requis pour changer d'e-mail)",
+    "This password reset link is invalid or has expired.": "Ce lien de réinitialisation est invalide ou a expiré."
 }

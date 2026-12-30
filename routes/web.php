@@ -32,7 +32,9 @@ Route::get('/sample-dossier', [LandingController::class, 'samplePdf'])
     ->name('sample.dossier');
 Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
-Route::post('/locale', [LocaleController::class, 'update'])->name('locale.switch');
+Route::post('/locale', [LocaleController::class, 'update'])
+    ->middleware('throttle:30,1')
+    ->name('locale.switch');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');
@@ -74,9 +76,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/claims', ClaimIndex::class)->name('claims.index');
         Route::get('/claims/create', ClaimForm::class)->name('claims.create');
         Route::get('/claims/{claim}', ClaimShow::class)->name('claims.show');
-        Route::get('/claims/{claim}/pdf', [ClaimPdfController::class, 'show'])->name('claims.pdf');
-        Route::get('/claims/{claim}/package', [ClaimPdfController::class, 'package'])->name('claims.package');
+        Route::get('/claims/{claim}/pdf', [ClaimPdfController::class, 'show'])
+            ->middleware('throttle:20,1')
+            ->name('claims.pdf');
+        Route::get('/claims/{claim}/package', [ClaimPdfController::class, 'package'])
+            ->middleware('throttle:20,1')
+            ->name('claims.package');
 
-        Route::get('/evidence/{evidence}', [EvidenceController::class, 'show'])->name('evidence.show');
+        Route::get('/evidence/{evidence}', [EvidenceController::class, 'show'])
+            ->middleware('throttle:60,1')
+            ->name('evidence.show');
     });
 });

@@ -88,10 +88,12 @@
             </div>
         </form>
 
+        @error('contactDelete') <p class="field-error">{{ $message }}</p> @enderror
+
         @if ($outage->contacts->isNotEmpty())
             <div class="timeline-list card-section">
                 @foreach ($outage->contacts as $contact)
-                    <article class="timeline-item session-item">
+                    <article class="timeline-item session-item" wire:key="contact-{{ $contact->id }}">
                         <div>
                             <p class="timeline-title">
                                 {{ $contact->occurred_at->format('Y-m-d H:i') }} · {{ $contact->channel }}
@@ -147,7 +149,7 @@
         <form wire:submit="addEvidence" enctype="multipart/form-data">
             <div class="form-grid">
                 <div class="field field-full">
-                    <label>{{ __('File') }} <input wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
+                    <label>{{ __('File') }} <input wire:key="evidence-file-{{ $uploadIteration }}" wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
                     @error('evidenceFile') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
@@ -159,46 +161,49 @@
                     @error('evidenceNote') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field field-full">
-                    <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="addEvidence">
-                        <span wire:loading.remove wire:target="addEvidence">{{ __('Add evidence') }}</span>
-                        <span wire:loading wire:target="addEvidence">{{ __('Uploading…') }}</span>
+                    <button class="button button-primary" type="submit" wire:loading.attr="disabled" wire:target="evidenceFile,addEvidence">
+                        <span wire:loading.remove wire:target="evidenceFile,addEvidence">{{ __('Add evidence') }}</span>
+                        <span wire:loading wire:target="evidenceFile,addEvidence">{{ __('Uploading…') }}</span>
                     </button>
                 </div>
             </div>
-            @if ($outage->evidence->isNotEmpty())
-                <div class="timeline-list card-section">
-                    @foreach ($outage->evidence as $evidence)
-                        <article class="timeline-item session-item">
-                            <div>
-                                <p class="timeline-title">{{ $evidence->original_name }}</p>
-                                <p class="timeline-detail">
-                                    {{ $evidence->mime_type }} · {{ number_format($evidence->size_bytes) }} B
-                                    @if ($evidence->note) · {{ $evidence->note }} @endif
-                                </p>
-                            </div>
-                            <div class="dashboard-header-actions">
-                                <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">{{ __('Download') }}</a>
-                                <button
-                                    class="button button-quiet"
-                                    type="button"
-                                    wire:click="deleteEvidence({{ $evidence->id }})"
-                                    wire:confirm="{{ __('Permanently delete this evidence file?') }}"
-                                >
-                                    {{ __('Remove') }}
-                                </button>
-                            </div>
-                        </article>
-                    @endforeach
-                </div>
-            @endif
         </form>
+
+        @error('evidenceDelete') <p class="field-error">{{ $message }}</p> @enderror
+
+        @if ($outage->evidence->isNotEmpty())
+            <div class="timeline-list card-section">
+                @foreach ($outage->evidence as $evidence)
+                    <article class="timeline-item session-item" wire:key="evidence-{{ $evidence->id }}">
+                        <div>
+                            <p class="timeline-title">{{ $evidence->original_name }}</p>
+                            <p class="timeline-detail">
+                                {{ $evidence->mime_type }} · {{ number_format($evidence->size_bytes) }} B
+                                @if ($evidence->note) · {{ $evidence->note }} @endif
+                            </p>
+                        </div>
+                        <div class="dashboard-header-actions">
+                            <a class="button button-secondary" href="{{ route('evidence.show', $evidence) }}">{{ __('Download') }}</a>
+                            <button
+                                class="button button-quiet"
+                                type="button"
+                                wire:click="deleteEvidence({{ $evidence->id }})"
+                                wire:confirm="{{ __('Permanently delete this evidence file?') }}"
+                            >
+                                {{ __('Remove') }}
+                            </button>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endif
     </section>
 
     <section class="card">
         <h2>{{ __('Audit timeline') }}</h2>
         <ol class="timeline">
             @foreach ($timeline as $event)
-                <li><time>{{ $event['occurred_at']->format('Y-m-d H:i') }}</time> — <strong>{{ __($event['label']) }}</strong>@if ($event['detail'] !== '') — {{ $event['detail'] }}@endif</li>
+                <li wire:key="timeline-{{ $loop->index }}-{{ $event['occurred_at']->timestamp }}"><time>{{ $event['occurred_at']->format('Y-m-d H:i') }}</time> — <strong>{{ $event['label'] }}</strong>@if ($event['detail'] !== '') — {{ $event['detail'] }}@endif</li>
             @endforeach
         </ol>
     </section>

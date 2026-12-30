@@ -22,7 +22,59 @@ final readonly class ProviderPolicy
         public string $accumulation,
         public int $compensationThresholdMinutes,
         public array $excludedClassifications,
-    ) {}
+    ) {
+        if (! in_array($eligibilityStart, ['outage_start', 'first_report'], true)) {
+            throw new InvalidArgumentException('eligibility_start is invalid.');
+        }
+
+        if ($minimumOutageMinutes < 0) {
+            throw new InvalidArgumentException('minimum_outage_minutes must be a non-negative integer.');
+        }
+
+        if ($deductibleMinutesPerIncident < 0) {
+            throw new InvalidArgumentException('deductible_minutes_per_incident must be a non-negative integer.');
+        }
+
+        if (! in_array($creditUnit, ['hour', 'day'], true)) {
+            throw new InvalidArgumentException('credit_unit is invalid.');
+        }
+
+        if (! in_array($rounding, ['floor', 'ceil', 'exact'], true)) {
+            throw new InvalidArgumentException('rounding is invalid.');
+        }
+
+        if (! in_array($creditMethod, ['proportional_monthly', 'fixed_per_unit'], true)) {
+            throw new InvalidArgumentException('credit_method is invalid.');
+        }
+
+        if ($fixedCreditMinor !== null && $fixedCreditMinor < 0) {
+            throw new InvalidArgumentException('fixed_credit_minor must be a non-negative integer.');
+        }
+
+        if ($creditMethod === 'fixed_per_unit' && $fixedCreditMinor === null) {
+            throw new InvalidArgumentException('fixed_credit_minor is required for fixed_per_unit policies.');
+        }
+
+        if ($creditMethod !== 'fixed_per_unit' && $fixedCreditMinor !== null) {
+            throw new InvalidArgumentException('fixed_credit_minor is only allowed for fixed_per_unit policies.');
+        }
+
+        if ($maximumCreditPerPeriodMinor !== null && $maximumCreditPerPeriodMinor < 0) {
+            throw new InvalidArgumentException('maximum_credit_per_period_minor must be a non-negative integer.');
+        }
+
+        if (! in_array($accumulation, ['billing_period', 'carry_forward'], true)) {
+            throw new InvalidArgumentException('accumulation is invalid.');
+        }
+
+        if ($compensationThresholdMinutes < 0) {
+            throw new InvalidArgumentException('compensation_threshold_minutes must be a non-negative integer.');
+        }
+
+        if (array_filter($excludedClassifications, fn (mixed $item): bool => ! is_string($item)) !== []) {
+            throw new InvalidArgumentException('excluded_classifications must be a list of strings.');
+        }
+    }
 
     /**
      * @param  array<string, mixed>  $data

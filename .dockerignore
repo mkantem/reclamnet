@@ -16,5 +16,12 @@ storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
 storage/app/evidence/*
+storage/app/private/*
+storage/app/public/*
+docs
+docker-compose.yml
+Dockerfile
+README.md
+CHANGELOG.md
 tests
 phpunit.xml

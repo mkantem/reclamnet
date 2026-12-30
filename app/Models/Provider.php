@@ -38,6 +38,6 @@ class Provider extends Model
 
     public function policyDefinition(): ProviderPolicy
     {
-        return ProviderPolicy::fromArray($this->policy);
+        return ProviderPolicy::fromArray(is_array($this->policy) ? $this->policy : []);
     }
 }

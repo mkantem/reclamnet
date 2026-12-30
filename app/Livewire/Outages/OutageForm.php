@@ -4,12 +4,16 @@ namespace App\Livewire\Outages;
 
 use App\Models\Outage;
 use App\Services\CurrentHousehold;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class OutageForm extends Component
 {
+    #[Locked]
     public ?Outage $outage = null;
 
     public string $subscriptionId = '';
@@ -48,19 +52,64 @@ class OutageForm extends Component
         $currentHousehold = app(CurrentHousehold::class);
         $data = $this->validate();
 
-        $outage = $this->currentOutage() ?? new Outage;
+        $existingOutage = $this->currentOutage();
         $subscription = $currentHousehold->subscription((int) $data['subscriptionId']);
+        $newClassification = Outage::normalizeClassification($data['classification']);
 
-        $outage->fill([
-            'subscription_id' => $subscription->id,
-            'started_at' => $data['startedAt'],
-            'reported_at' => $data['reportedAt'] ?: null,
-            'restored_at' => $data['restoredAt'] ?: null,
-            'status' => $data['restoredAt'] === '' ? 'open' : 'restored',
-            'source' => 'manual',
-            'classification' => Outage::normalizeClassification($data['classification']),
-            'notes' => $data['notes'] ?: null,
-        ])->save();
+        if ($existingOutage !== null) {
+            $outage = DB::transaction(function () use ($existingOutage, $subscription, $data, $newClassification): Outage {
+                $lockedOutage = Outage::whereKey($existingOutage->id)->lockForUpdate()->firstOrFail();
+
+                if ($subscription->id !== $lockedOutage->subscription_id && $lockedOutage->claimItems()->exists()) {
+                    throw ValidationException::withMessages([
+                        'subscriptionId' => 'Cannot reassign the subscription of an outage that is linked to a claim.',
+                    ]);
+                }
+
+                $linkedToLockedClaim = $lockedOutage->claimItems()
+                    ->whereHas('claim', fn ($query) => $query->where('status', '!=', 'draft'))
+                    ->exists();
+
+                $existingNormalizedClassification = Outage::normalizeClassification($lockedOutage->classification) ?? '';
+                $existingClassification = trim($existingNormalizedClassification) === '' ? 'unknown' : $existingNormalizedClassification;
+
+                $timestampsOrClassificationChanged = $data['startedAt'] !== $lockedOutage->started_at->format('Y-m-d\TH:i')
+                    || ($data['reportedAt'] ?: null) !== $lockedOutage->reported_at?->format('Y-m-d\TH:i')
+                    || ($data['restoredAt'] ?: null) !== $lockedOutage->restored_at?->format('Y-m-d\TH:i')
+                    || $newClassification !== $existingClassification;
+
+                if ($linkedToLockedClaim && $timestampsOrClassificationChanged) {
+                    throw ValidationException::withMessages([
+                        'startedAt' => 'Outage timestamps and cause cannot be changed while linked to a submitted or finalized claim.',
+                    ]);
+                }
+
+                $lockedOutage->fill([
+                    'subscription_id' => $subscription->id,
+                    'started_at' => $data['startedAt'],
+                    'reported_at' => ($data['reportedAt'] ?? '') === '' ? null : $data['reportedAt'],
+                    'restored_at' => ($data['restoredAt'] ?? '') === '' ? null : $data['restoredAt'],
+                    'status' => ($data['restoredAt'] ?? '') === '' ? 'open' : 'restored',
+                    'source' => $lockedOutage->exists ? $lockedOutage->source : 'manual',
+                    'classification' => $newClassification,
+                    'notes' => ($data['notes'] ?? '') === '' ? null : $data['notes'],
+                ])->save();
+
+                return $lockedOutage;
+            });
+        } else {
+            $outage = new Outage;
+            $outage->fill([
+                'subscription_id' => $subscription->id,
+                'started_at' => $data['startedAt'],
+                'reported_at' => ($data['reportedAt'] ?? '') === '' ? null : $data['reportedAt'],
+                'restored_at' => ($data['restoredAt'] ?? '') === '' ? null : $data['restoredAt'],
+                'status' => ($data['restoredAt'] ?? '') === '' ? 'open' : 'restored',
+                'source' => 'manual',
+                'classification' => $newClassification,
+                'notes' => ($data['notes'] ?? '') === '' ? null : $data['notes'],
+            ])->save();
+        }
 
         $this->redirectRoute('outages.show', $outage, navigate: true);
     }
@@ -111,7 +160,7 @@ class OutageForm extends Component
                     [Rule::in(array_keys(Outage::CLASSIFICATIONS))],
                 ),
             ],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }
 

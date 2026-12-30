@@ -42,7 +42,7 @@
 
     <div class="card-grid">
         @forelse ($outages as $outage)
-            <article class="card">
+            <article class="card" wire:key="outage-{{ $outage->id }}">
                 <h2>{{ $outage->subscription->provider->name }} — {{ $outage->subscription->name }}</h2>
                 <dl class="metadata-list">
                     <dt>{{ __('Started') }}</dt>

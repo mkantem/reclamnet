@@ -17,10 +17,20 @@ final class Duration
         $remainingMinutes = $minutes % 1440;
         $remainingHours = round($remainingMinutes / 60, 1);
 
-        if ($lang === 'fr') {
-            $dayLabel = $days === 1 ? '1 jour' : "{$days} jours";
+        if ($remainingHours >= 24.0) {
+            $days++;
+            $remainingHours = 0.0;
+            $remainingMinutes = 0;
+        }
 
-            if ($remainingMinutes === 0) {
+        if ($lang === 'fr') {
+            $dayLabel = $days <= 1 ? "{$days} jour" : "{$days} jours";
+
+            if ($remainingHours <= 0.0) {
+                if ($days === 0 && $remainingMinutes > 0) {
+                    return "0 jour ({$remainingMinutes} min)";
+                }
+
                 return $dayLabel;
             }
 
@@ -35,7 +45,11 @@ final class Duration
 
         $dayLabel = $days === 1 ? '1 day' : "{$days} days";
 
-        if ($remainingMinutes === 0) {
+        if ($remainingHours <= 0.0) {
+            if ($days === 0 && $remainingMinutes > 0) {
+                return "0 days ({$remainingMinutes} min)";
+            }
+
             return $dayLabel;
         }
 
@@ -52,19 +66,21 @@ final class Duration
     public static function formatUnits(int|float $units, string $unit, ?string $locale = null): string
     {
         $lang = $locale ?? app()->getLocale();
-        $formatted = is_int($units) ? (string) $units : self::trimDecimal(round($units, 2));
+        $clamped = max(0, $units);
+        $rounded = is_int($clamped) ? (float) $clamped : round((float) $clamped, 2);
+        $formatted = is_int($clamped) ? (string) $clamped : self::trimDecimal($rounded);
 
         if ($lang === 'fr') {
             $singular = $unit === 'hour' ? 'heure' : 'jour';
             $plural = $unit === 'hour' ? 'heures' : 'jours';
-            $label = ((float) $units === 1.0) ? $singular : $plural;
+            $label = ($rounded === 1.0) ? $singular : $plural;
 
             return "{$formatted} {$label}";
         }
 
         $singular = $unit === 'hour' ? 'hour' : 'day';
         $plural = $unit === 'hour' ? 'hours' : 'days';
-        $label = ((float) $units === 1.0) ? $singular : $plural;
+        $label = ($rounded === 1.0) ? $singular : $plural;
 
         return "{$formatted} {$label}";
     }

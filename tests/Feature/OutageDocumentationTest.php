@@ -2,6 +2,8 @@
 
 use App\Livewire\Outages\OutageForm;
 use App\Livewire\Outages\Show;
+use App\Models\Claim;
+use App\Models\ClaimItem;
 use App\Models\Contact;
 use App\Models\Evidence;
 use App\Models\Household;
@@ -495,4 +497,67 @@ it('stores evidence outside public storage routes', function () {
             'serve' => false,
         ])
         ->and(Route::has('storage.local'))->toBeFalse();
+});
+
+it('preserves monitor source when editing a monitor outage and blocks reassigning subscription on a claimed outage', function () {
+    $subscription = outageSubscription();
+    $secondSubscription = Subscription::create([
+        'household_id' => $subscription->household_id,
+        'provider_id' => $subscription->provider_id,
+        'name' => 'Office fibre',
+        'account_reference' => 'ACC-456',
+        'monthly_price_minor' => 20000,
+        'currency' => 'XOF',
+        'billing_cycle' => 'monthly',
+        'billing_anchor_day' => 1,
+        'time_zone' => 'UTC',
+    ]);
+
+    $outage = Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-03 08:00:00',
+        'restored_at' => '2026-07-04 08:00:00',
+        'status' => 'restored',
+        'source' => 'monitor',
+        'classification' => 'provider_network',
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->set('notes', 'Confirmed by ISP status page.')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($outage->fresh())
+        ->source->toBe('monitor')
+        ->notes->toBe('Confirmed by ISP status page.');
+
+    $claim = Claim::create([
+        'subscription_id' => $subscription->id,
+        'period_start' => '2026-07-01 00:00:00',
+        'period_end' => '2026-07-31 00:00:00',
+        'status' => 'draft',
+        'requested_minor' => 500,
+    ]);
+    ClaimItem::create([
+        'claim_id' => $claim->id,
+        'outage_id' => $outage->id,
+        'eligible_minutes' => 1440,
+        'requested_minor' => 500,
+    ]);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->set('subscriptionId', (string) $secondSubscription->id)
+        ->call('save')
+        ->assertHasErrors('subscriptionId');
+
+    expect($outage->fresh()->subscription_id)->toBe($subscription->id);
+
+    $claim->update(['status' => 'submitted']);
+
+    Livewire::test(OutageForm::class, ['outage' => $outage])
+        ->set('startedAt', '2026-07-03T09:00')
+        ->call('save')
+        ->assertHasErrors('startedAt');
+
+    expect($outage->fresh()->started_at->format('Y-m-d H:i'))->toBe('2026-07-03 08:00');
 });

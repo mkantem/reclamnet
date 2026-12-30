@@ -1,8 +1,12 @@
 const ZERO_DECIMAL_CURRENCIES = new Set(['XOF', 'XAF']);
+const THREE_DECIMAL_CURRENCIES = new Set(['TND']);
 
 function formatAmount(value, currency) {
-    const decimals = ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
-    const rounded = decimals === 0 ? Math.round(value) : Math.round(value * 100) / 100;
+    const decimals = ZERO_DECIMAL_CURRENCIES.has(currency)
+        ? 0
+        : (THREE_DECIMAL_CURRENCIES.has(currency) ? 3 : 2);
+    const factor = 10 ** decimals;
+    const rounded = Math.round(value * factor) / factor;
     const locale = document.documentElement.lang === 'fr' ? 'fr-FR' : 'en-US';
     const formatted = new Intl.NumberFormat(locale, {
         minimumFractionDigits: decimals,
@@ -10,6 +14,36 @@ function formatAmount(value, currency) {
     }).format(rounded);
 
     return `${formatted} ${currency}`;
+}
+
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch {
+            // Fall through to execCommand fallback.
+        }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } finally {
+        document.body.removeChild(textarea);
+    }
+
+    return copied;
 }
 
 export function initLanding() {
@@ -65,14 +99,24 @@ export function initLanding() {
 
     const copyBtn = document.querySelector('[data-copy-snippet]');
     const snippetEl = document.querySelector('[data-docker-snippet]');
-    if (copyBtn && snippetEl && navigator.clipboard) {
+    if (copyBtn && snippetEl) {
         const defaultLabel = copyBtn.textContent;
+        let resetTimerId = null;
+
         copyBtn.addEventListener('click', async () => {
             try {
-                await navigator.clipboard.writeText(snippetEl.textContent.trim());
+                const copied = await copyTextToClipboard(snippetEl.textContent.trim());
+                if (!copied) {
+                    return;
+                }
+
                 copyBtn.textContent = copyBtn.dataset.copiedLabel || 'Copied';
-                window.setTimeout(() => {
+                if (resetTimerId !== null) {
+                    window.clearTimeout(resetTimerId);
+                }
+                resetTimerId = window.setTimeout(() => {
                     copyBtn.textContent = defaultLabel;
+                    resetTimerId = null;
                 }, 1800);
             } catch {
                 // Ignore clipboard errors in restricted contexts.

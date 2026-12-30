@@ -83,7 +83,7 @@
                             <div class="landing-cta-row">
                                 <a class="button button-primary" href="{{ route('register') }}">{{ __('Create free account') }}</a>
                                 <a class="button button-secondary" href="#self-host">{{ __('Self-host with Docker') }}</a>
-                                <a class="button button-quiet" href="{{ route('sample.dossier') }}" target="_blank" rel="noopener">{{ __('Preview sample PDF') }}</a>
+                                <a class="button button-quiet" href="{{ route('sample.dossier') }}" target="_blank" rel="noopener noreferrer">{{ __('Preview sample PDF') }}</a>
                             </div>
                             <ul class="landing-trust-list">
                                 <li>{{ __('Works with any ISP & currency') }}</li>
@@ -136,7 +136,7 @@
 
                             <div class="landing-preview-foot">
                                 <span>{{ __('2 evidence files · 2 provider contacts') }}</span>
-                                <a href="{{ route('sample.dossier') }}" target="_blank" rel="noopener">{{ __('Open sample A4 PDF') }} →</a>
+                                <a href="{{ route('sample.dossier') }}" target="_blank" rel="noopener noreferrer">{{ __('Open sample A4 PDF') }} →</a>
                             </div>
                         </aside>
                     </div>
@@ -280,7 +280,7 @@ APP_KEY="base64:$(openssl rand -base64 32)" docker compose up -d</code></pre>
                                         data-copied-label="{{ __('Copied') }}"
                                     >{{ __('Copy command') }}</button>
                                 </div>
-                                <a class="button button-secondary" href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">{{ __('View source on GitHub') }}</a>
+                                <a class="button button-secondary" href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener noreferrer">{{ __('View source on GitHub') }}</a>
                             </article>
                         </div>
                     </div>
@@ -294,8 +294,8 @@ APP_KEY="base64:$(openssl rand -base64 32)" docker compose up -d</code></pre>
                         <p>{{ __('Private evidence storage · No ads or tracking · Licensed under GNU AGPL-3.0.') }}</p>
                     </div>
                     <div class="landing-footer-links">
-                        <a href="{{ route('sample.dossier') }}" target="_blank" rel="noopener">{{ __('Sample PDF') }}</a>
-                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener">GitHub</a>
+                        <a href="{{ route('sample.dossier') }}" target="_blank" rel="noopener noreferrer">{{ __('Sample PDF') }}</a>
+                        <a href="https://github.com/mkantem/reclamnet" target="_blank" rel="noopener noreferrer">GitHub</a>
                         <a href="{{ route('legal.privacy') }}">{{ __('Privacy') }}</a>
                         <a href="{{ route('legal.terms') }}">{{ __('Terms') }}</a>
                         <a href="{{ route('login') }}">{{ __('Log in') }}</a>

@@ -28,3 +28,25 @@ it('rejects an executable evidence upload', function () {
     expect(fn () => app(EvidenceStorage::class)->store(UploadedFile::fake()->create('proof.exe', 10, 'application/x-msdownload')))
         ->toThrow(ValidationException::class);
 });
+
+it('rejects an empty zero-byte evidence upload', function () {
+    Storage::fake('evidence');
+
+    expect(fn () => app(EvidenceStorage::class)->store(UploadedFile::fake()->create('empty.png', 0, 'image/png')))
+        ->toThrow(ValidationException::class);
+});
+
+it('sanitizes control characters, dot-only names, and overly long original filenames', function () {
+    Storage::fake('evidence');
+    $storage = app(EvidenceStorage::class);
+
+    $controlName = $storage->store(UploadedFile::fake()->create("router\r\n\0shot.png", 10, 'image/png'));
+    expect($controlName['original_name'])->toBe('routershot.png');
+
+    $dotOnly = $storage->store(UploadedFile::fake()->create('...', 10, 'image/png'));
+    expect($dotOnly['original_name'])->toBe('evidence.png');
+
+    $longName = $storage->store(UploadedFile::fake()->create(str_repeat('a', 250).'.png', 10, 'image/png'));
+    expect(mb_strlen($longName['original_name']))->toBeLessThanOrEqual(200)
+        ->and(str_ends_with($longName['original_name'], '.png'))->toBeTrue();
+});

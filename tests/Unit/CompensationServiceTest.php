@@ -349,3 +349,79 @@ it('accumulates eligible outage time across a period before rounding to full day
             'credit_minor' => 500,
         ]);
 });
+
+it('does not treat a failed customer service contact attempt as a valid report', function () {
+    [$start, $end] = julyPeriod();
+    $failedContact = new Contact([
+        'occurred_at' => CarbonImmutable::parse('2026-07-05 01:00:00 UTC'),
+        'contacted' => false,
+    ]);
+
+    $result = app(CompensationService::class)->calculate(
+        outage('2026-07-05 00:00:00 UTC', '2026-07-06 00:00:00 UTC'),
+        $failedContact,
+        subscriptionWithPolicy(compensationPolicy(['require_customer_service_report' => true])),
+        $start,
+        $end,
+    );
+
+    expect($result->eligible)->toBeFalse()
+        ->and($result->reason)->toBe('customer_service_report_required');
+});
+
+it('rejects sub-minute billing periods in calculate and calculatePeriodCredit', function () {
+    $start = CarbonImmutable::parse('2026-07-01 00:00:00 UTC');
+    $end = CarbonImmutable::parse('2026-07-01 00:00:30 UTC');
+    $subscription = subscriptionWithPolicy(compensationPolicy());
+    $service = app(CompensationService::class);
+
+    expect(fn () => $service->calculate(
+        outage('2026-07-01 00:00:00 UTC', '2026-07-01 01:00:00 UTC'),
+        null,
+        $subscription,
+        $start,
+        $end,
+    ))->toThrow(InvalidArgumentException::class);
+
+    expect(fn () => $service->calculatePeriodCredit(
+        new Collection,
+        $subscription,
+        $start,
+        $end,
+    ))->toThrow(InvalidArgumentException::class);
+});
+
+it('computes large monetary credits without 64-bit integer overflow', function () {
+    [$start, $end] = julyPeriod();
+    $service = app(CompensationService::class);
+
+    $proportional = $service->calculate(
+        outage('2026-07-01 00:00:00 UTC', '2026-07-31 00:00:00 UTC'),
+        null,
+        subscriptionWithPolicy(compensationPolicy([
+            'credit_method' => 'proportional_monthly',
+            'rounding' => 'exact',
+        ]), 500_000_000_000_000),
+        $start,
+        $end,
+    );
+
+    expect($proportional->eligible)->toBeTrue()
+        ->and($proportional->potentialCreditMinor)->toBe(500_000_000_000_000);
+
+    $fixed = $service->calculate(
+        outage('2026-07-01 00:00:00 UTC', '2026-07-08 00:00:00 UTC'),
+        null,
+        subscriptionWithPolicy(compensationPolicy([
+            'credit_method' => 'fixed_per_unit',
+            'credit_unit' => 'hour',
+            'rounding' => 'exact',
+            'fixed_credit_minor' => 1_000_000_000_000_000,
+        ])),
+        $start,
+        $end,
+    );
+
+    expect($fixed->eligible)->toBeTrue()
+        ->and($fixed->potentialCreditMinor)->toBe(168_000_000_000_000_000);
+});

@@ -185,3 +185,43 @@ it('prevents cross-user access to providers, subscriptions, outages, claims, PDF
     $this->get(route('claims.pdf', $claim))->assertNotFound();
     $this->get(route('evidence.show', $evidence))->assertNotFound();
 });
+
+it('authenticates users regardless of email casing or surrounding whitespace', function () {
+    $user = User::factory()->create([
+        'email' => 'member@example.com',
+        'password' => 'correct-password',
+    ]);
+
+    Livewire::test(Login::class)
+        ->set('email', '  MEMBER@EXAMPLE.COM  ')
+        ->set('password', 'correct-password')
+        ->call('authenticate')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('home', absolute: false));
+
+    expect(auth()->id())->toBe($user->id);
+});
+
+it('rejects off-host Referer redirects when switching locale', function () {
+    $this->withHeader('Referer', 'https://evil.example/phish')
+        ->post(route('locale.switch'), ['locale' => 'fr'])
+        ->assertRedirect(route('landing'));
+
+    $user = User::factory()->create(['locale' => 'en']);
+
+    $this->actingAs($user)
+        ->withHeader('Referer', 'https://evil.example/phish')
+        ->post(route('locale.switch'), ['locale' => 'fr'])
+        ->assertRedirect(route('home'));
+
+    expect($user->refresh()->locale)->toBe('fr');
+});
+
+it('sets baseline security headers on web responses', function () {
+    $this->get(route('landing'))
+        ->assertOk()
+        ->assertHeader('x-frame-options', 'DENY')
+        ->assertHeader('x-content-type-options', 'nosniff')
+        ->assertHeader('referrer-policy', 'strict-origin-when-cross-origin')
+        ->assertHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+});

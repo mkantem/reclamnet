@@ -29,6 +29,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
         Schema::table('claim_items', function (Blueprint $table) {
             $table->dropIndex(['claim_id']);
             $table->dropIndex(['outage_id']);

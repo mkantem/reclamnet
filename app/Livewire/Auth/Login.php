@@ -20,16 +20,23 @@ class Login extends Component
 
     public function authenticate(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $data = $this->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
             'remember' => ['boolean'],
         ]);
 
-        $throttleKey = Str::transliterate(Str::lower($data['email']).'|'.request()->ip());
+        $ip = (string) request()->ip();
+        $throttleKey = Str::transliterate(Str::lower($data['email']).'|'.$ip);
+        $ipThrottleKey = 'login-ip|'.$ip;
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($ipThrottleKey, 20)) {
+            $seconds = max(
+                RateLimiter::availableIn($throttleKey),
+                RateLimiter::availableIn($ipThrottleKey),
+            );
 
             throw ValidationException::withMessages([
                 'email' => "Too many login attempts. Try again in {$seconds} seconds.",
@@ -38,6 +45,7 @@ class Login extends Component
 
         if (! Auth::attempt(['email' => $data['email'], 'password' => $data['password']], $data['remember'])) {
             RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($ipThrottleKey, 60);
 
             throw ValidationException::withMessages([
                 'email' => 'These credentials do not match our records.',

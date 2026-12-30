@@ -180,3 +180,34 @@ it('enforces safe deletion guards on subscriptions and providers', function () {
     expect(Subscription::whereKey($subscription->id)->exists())->toBeFalse()
         ->and(Provider::whereKey($provider->id)->exists())->toBeFalse();
 });
+
+it('rejects reverting a submitted claim to draft and rejects applied amount exceeding approved amount', function () {
+    [, , , $subscription] = deleteTestStack();
+
+    $claim = Claim::create([
+        'subscription_id' => $subscription->id,
+        'period_start' => '2026-07-01 00:00:00',
+        'period_end' => '2026-07-31 00:00:00',
+        'status' => 'submitted',
+        'requested_minor' => 5000,
+    ]);
+
+    Livewire::test(ClaimShow::class, ['claim' => $claim])
+        ->set('status', 'draft')
+        ->call('updateStatus')
+        ->assertHasErrors('status');
+
+    expect($claim->fresh()->status)->toBe('submitted');
+
+    Livewire::test(ClaimShow::class, ['claim' => $claim])
+        ->set('status', 'approved')
+        ->set('approvedMinor', '4000')
+        ->set('appliedMinor', '5000')
+        ->call('updateStatus')
+        ->assertHasErrors('appliedMinor');
+
+    expect($claim->fresh())
+        ->status->toBe('submitted')
+        ->approved_minor->toBeNull()
+        ->applied_minor->toBeNull();
+});

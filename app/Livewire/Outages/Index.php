@@ -2,10 +2,12 @@
 
 namespace App\Livewire\Outages;
 
+use App\Models\Outage;
 use App\Services\CurrentHousehold;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -49,24 +51,36 @@ class Index extends Component
     {
         $outage = app(CurrentHousehold::class)->outage($outageId);
 
-        if ($outage->restored_at !== null) {
-            return;
-        }
+        DB::transaction(function () use ($outage): void {
+            $lockedOutage = Outage::whereKey($outage->id)->lockForUpdate()->firstOrFail();
 
-        $restoredAt = Carbon::now();
+            if ($lockedOutage->restored_at !== null) {
+                return;
+            }
 
-        if ($restoredAt->lt($outage->started_at)) {
-            $restoredAt = $outage->started_at->copy();
-        }
+            $linkedToLockedClaim = $lockedOutage->claimItems()
+                ->whereHas('claim', fn ($query) => $query->where('status', '!=', 'draft'))
+                ->exists();
 
-        if ($outage->reported_at !== null && $restoredAt->lt($outage->reported_at)) {
-            $restoredAt = $outage->reported_at->copy();
-        }
+            if ($linkedToLockedClaim) {
+                return;
+            }
 
-        $outage->update([
-            'restored_at' => $restoredAt,
-            'status' => 'restored',
-        ]);
+            $restoredAt = Carbon::now();
+
+            if ($restoredAt->lt($lockedOutage->started_at)) {
+                $restoredAt = $lockedOutage->started_at->copy();
+            }
+
+            if ($lockedOutage->reported_at !== null && $restoredAt->lt($lockedOutage->reported_at)) {
+                $restoredAt = $lockedOutage->reported_at->copy();
+            }
+
+            $lockedOutage->update([
+                'restored_at' => $restoredAt,
+                'status' => 'restored',
+            ]);
+        });
     }
 
     public function render(): View
@@ -85,16 +99,23 @@ class Index extends Component
         $baseQuery = $household->outages();
         $hasAnyOutages = (clone $baseQuery)->exists();
 
+        $subscriptionFilter = $this->subscriptionId !== '' && ctype_digit($this->subscriptionId)
+            ? (int) $this->subscriptionId
+            : null;
+        $statusFilter = in_array($this->status, ['open', 'restored'], true) ? $this->status : null;
+        $search = mb_substr(trim($this->search), 0, 100);
+        $hasActiveFilters = $subscriptionFilter !== null || $statusFilter !== null || $search !== '';
+
         $query = (clone $baseQuery)
             ->with('subscription.provider')
             ->when(
-                $this->subscriptionId !== '' && ctype_digit($this->subscriptionId),
-                fn (Builder $q) => $q->where('subscription_id', (int) $this->subscriptionId),
+                $subscriptionFilter !== null,
+                fn (Builder $q) => $q->where('subscription_id', $subscriptionFilter),
             )
-            ->when($this->status === 'open', fn (Builder $q) => $q->whereNull('restored_at'))
-            ->when($this->status === 'restored', fn (Builder $q) => $q->whereNotNull('restored_at'))
-            ->when(trim($this->search) !== '', function (Builder $q): void {
-                $term = '%'.trim($this->search).'%';
+            ->when($statusFilter === 'open', fn (Builder $q) => $q->whereNull('restored_at'))
+            ->when($statusFilter === 'restored', fn (Builder $q) => $q->whereNotNull('restored_at'))
+            ->when($search !== '', function (Builder $q) use ($search): void {
+                $term = '%'.addcslashes($search, '\\%_').'%';
                 $q->where(function (Builder $nested) use ($term): void {
                     $nested->where('notes', 'like', $term)
                         ->orWhere('classification', 'like', $term)
@@ -105,11 +126,19 @@ class Index extends Component
             ->latest('started_at')
             ->latest('id');
 
+        $outages = (clone $query)->paginate(12);
+
+        if ($outages->isEmpty() && $outages->currentPage() > 1) {
+            $lastPage = max(1, $outages->lastPage());
+            $this->setPage($lastPage);
+            $outages = $query->paginate(12, ['*'], 'page', $lastPage);
+        }
+
         return view('livewire.outages.index', [
-            'outages' => $query->paginate(12),
+            'outages' => $outages,
             'subscriptions' => $household->subscriptions()->with('provider')->orderBy('name')->get(),
             'hasAnyOutages' => $hasAnyOutages,
-            'hasActiveFilters' => $this->subscriptionId !== '' || $this->status !== '' || trim($this->search) !== '',
+            'hasActiveFilters' => $hasActiveFilters,
         ])->layout('components.layouts.app');
     }
 }

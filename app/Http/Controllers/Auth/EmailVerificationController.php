@@ -36,6 +36,8 @@ class EmailVerificationController extends Controller
 
         $request->user()->sendEmailVerificationNotification();
 
-        return back()->with('status', __('A new verification link has been sent to your email address.'));
+        return redirect()
+            ->route('verification.notice')
+            ->with('status', __('A new verification link has been sent to your email address.'));
     }
 }

@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Domain\Monitoring\UptimeMonitorService;
 use App\Models\Subscription;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
+use Throwable;
 
 class CheckSubscriptionUptime extends Command
 {
@@ -14,27 +16,35 @@ class CheckSubscriptionUptime extends Command
 
     public function handle(UptimeMonitorService $monitor): int
     {
-        $subscriptions = Subscription::query()
+        $checked = 0;
+        $passed = 0;
+        $failed = 0;
+
+        Subscription::query()
             ->where('active', true)
             ->where('monitor_enabled', true)
             ->whereNotNull('monitor_url')
             ->where('monitor_url', '!=', '')
-            ->get();
+            ->chunkById(50, function (Collection $subscriptions) use ($monitor, &$checked, &$passed, &$failed): void {
+                foreach ($subscriptions as $subscription) {
+                    $checked++;
 
-        $passed = 0;
-        $failed = 0;
+                    try {
+                        $check = $monitor->checkSubscription($subscription);
 
-        foreach ($subscriptions as $subscription) {
-            $check = $monitor->checkSubscription($subscription);
+                        if ($check->ok) {
+                            $passed++;
+                        } else {
+                            $failed++;
+                        }
+                    } catch (Throwable $exception) {
+                        $failed++;
+                        report($exception);
+                    }
+                }
+            });
 
-            if ($check->ok) {
-                $passed++;
-            } else {
-                $failed++;
-            }
-        }
-
-        $this->info("Checked {$subscriptions->count()} subscription(s): {$passed} ok, {$failed} failed.");
+        $this->info("Checked {$checked} subscription(s): {$passed} ok, {$failed} failed.");
 
         return self::SUCCESS;
     }

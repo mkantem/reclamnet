@@ -103,7 +103,9 @@ it('carries forward unclaimed prior outages when policy accumulation is carry_fo
     );
 
     expect($julyClaim->items)->toHaveCount(2)
-        ->and($julyClaim->requested_minor)->toBe(1000);
+        ->and($julyClaim->requested_minor)->toBe(1000)
+        ->and($julySummary['coverage_percent'])->toBe(3.3)
+        ->and($julyClaim->items->pluck('requested_minor')->all())->toBe([500, 500]);
 
     // Re-evaluating the saved July claim still includes its own carried-forward item
     $reEvalJuly = $service->evaluatePeriod(
@@ -122,6 +124,50 @@ it('carries forward unclaimed prior outages when policy accumulation is carry_fo
     );
     expect($augustSummary['carry_forward_outage_count'])->toBe(0)
         ->and($augustSummary['calculated_deduction_minor'])->toBe(0);
+});
+
+it('does not lock out below-threshold outages from future carry-forward claims', function () {
+    $subscription = milestoneSubscription([
+        'accumulation' => 'carry_forward',
+        'compensation_threshold_minutes' => 2880,
+    ]);
+
+    Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-06-15 00:00:00',
+        'restored_at' => '2026-06-16 00:00:00',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+    ]);
+
+    $service = app(ClaimGenerationService::class);
+    $juneClaim = $service->createClaim(
+        $subscription,
+        CarbonImmutable::parse('2026-06-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+    );
+
+    expect($juneClaim->requested_minor)->toBe(0)
+        ->and($juneClaim->items)->toHaveCount(0);
+
+    Outage::create([
+        'subscription_id' => $subscription->id,
+        'started_at' => '2026-07-10 00:00:00',
+        'restored_at' => '2026-07-11 00:00:00',
+        'status' => 'restored',
+        'source' => 'manual',
+        'classification' => 'provider_network',
+    ]);
+
+    $julySummary = $service->evaluatePeriod(
+        $subscription,
+        CarbonImmutable::parse('2026-07-01 00:00:00'),
+        CarbonImmutable::parse('2026-07-31 00:00:00'),
+    );
+
+    expect($julySummary['carry_forward_outage_count'])->toBe(1)
+        ->and($julySummary['calculated_deduction_minor'])->toBe(1000);
 });
 
 it('guards against overlapping claims unless explicitly overridden and ignores rejected claims', function () {

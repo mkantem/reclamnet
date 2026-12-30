@@ -82,10 +82,10 @@
                     </p>
                     <div class="timeline-list card-section">
                         @foreach ($overlappingClaims as $existingClaim)
-                            <article class="timeline-item session-item">
+                            <article class="timeline-item session-item" wire:key="overlap-claim-{{ $existingClaim->id }}">
                                 <div>
                                     <p class="timeline-title">
-                                        {{ __('Claim') }} #{{ $existingClaim->id }} · {{ __(ucfirst(str_replace('_', ' ', $existingClaim->status))) }}
+                                        {{ __('Claim') }} #{{ $existingClaim->id }} · {{ __(\App\Models\Claim::STATUSES[$existingClaim->status] ?? ucfirst(str_replace('_', ' ', $existingClaim->status))) }}
                                     </p>
                                     <p class="timeline-detail">
                                         {{ $existingClaim->period_start->format('Y-m-d H:i') }} {{ __('to') }} {{ $existingClaim->period_end->format('Y-m-d H:i') }}
@@ -146,7 +146,7 @@
                             @foreach ($preview['outages'] as $entry)
                                 @php($outage = $entry['outage'])
                                 @php($classification = Outage::normalizeClassification($outage->classification))
-                                <article class="timeline-item">
+                                <article class="timeline-item" wire:key="preview-outage-{{ $entry['outage']->id }}">
                                     <div class="timeline-meta">
                                         <span class="badge {{ $entry['result']->eligible ? 'badge-success' : 'badge-warning' }}">
                                             {{ $entry['result']->eligible ? __('Eligible') : __($entry['ineligible_label'] ?? 'Ineligible') }}
