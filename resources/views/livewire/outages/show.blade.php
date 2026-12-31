@@ -149,7 +149,7 @@
         <form wire:submit="addEvidence" enctype="multipart/form-data">
             <div class="form-grid">
                 <div class="field field-full">
-                    <label>{{ __('File') }} <input wire:key="evidence-file-{{ $uploadIteration }}" wire:model="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
+                    <label>{{ __('File') }} <input wire:model="evidenceFile" wire:key="evidence-file-{{ $uploadIteration }}" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"></label>
                     @error('evidenceFile') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
