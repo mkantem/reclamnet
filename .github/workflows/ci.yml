@@ -68,7 +68,9 @@ jobs:
           rm -f database/ci.sqlite
 
       - name: Run Pest test suite
-        run: php artisan test --compact --display-warnings
+        run: |
+          touch .env
+          php artisan test --compact --display-warnings
 
   docker:
     name: Docker build and smoke test
